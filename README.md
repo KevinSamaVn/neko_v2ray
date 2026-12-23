@@ -12,6 +12,7 @@ Xray-core v26.12.22. App có giao diện pixel 8-bit, cài sẵn cấu hình h�
 - Giữ kết nối lâu dài: hạn chế gián đoạn khi nhắn tin, gọi điện và nhận thông báo.
 - Chia sẻ Hotspot: cho thiết bị khác dùng chung VPN qua Wi-Fi, cần ứng dụng Shizuku.
 - Giao diện pixel: hiệu ứng âm thanh 8-bit, chế độ sáng/tối, đổi hình nền theo ý thích.
+<img src="branding/s0.jpg" width="160" alt="Neko v2ray">
 
 ## Cài đặt
 

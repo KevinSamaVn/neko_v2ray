@@ -1,5 +1,7 @@
 # 🐱 Neko v2ray
 
+<img src="branding/logo.png" width="160" alt="Neko v2ray">
+
 Neko v2ray là ứng dụng VPN/proxy mã nguồn mở cho Android, phát triển từ v2rayNG và dùng
 Xray-core v26.12.22. App có giao diện pixel 8-bit, cài sẵn cấu hình hợp lý và không cần root.
 
@@ -19,13 +21,112 @@ Yêu cầu Android 7.0 trở lên.
 - arm64-v8a: dành cho hầu hết điện thoại hiện nay.
 - universal: dùng khi không biết máy thuộc loại nào.
 
-Tải APK, cài đặt, thêm máy chủ hoặc link đăng ký của bạn rồi bấm Kết nối.
+Tải APK ở mục [Releases](https://github.com/KevinSamaVn/neko_v2ray/releases), cài đặt, thêm máy chủ hoặc link đăng ký của bạn rồi bấm Kết nối.
 
 > Neko v2ray là ứng dụng kết nối, không kèm máy chủ. Hãy sử dụng theo đúng pháp luật nơi bạn sống.
+
+## Cài đặt sẵn
+
+| Mục | Giá trị |
+| --- | --- |
+| Sniffing | Tắt |
+| Quy tắc định tuyến | Có sẵn bộ quy tắc cho Việt Nam, tất cả đều tắt |
+| Hijack DNS | Bật: mọi truy vấn DNS qua DNS module của Xray, rồi đi qua proxy |
+| Hiệu ứng âm thanh | Bật |
+| Hiển thị tốc độ mạng | Bật (trên thông báo) |
+| DNS từ xa | `1.1.1.1` |
+| DNS kết nối trực tiếp | `203.162.4.190` |
+
+DNS kết nối trực tiếp chỉ được dùng khi có quy tắc định tuyến "direct" theo tên miền đang bật.
+
+## Spoof SNI
+
+Mở server > phần TLS > bật **SNI giả (Spoof SNI)** > nhập tên miền giả > lưu. Server đang dùng Spoof
+có nhãn `SPOOF` trong danh sách.
+
+App gửi một ClientHello mồi mang tên miền giả với TTL thấp. Thiết bị kiểm tra của nhà mạng thấy gói
+này trước, gói hết hạn trên đường đi, rồi hệ điều hành gửi lại đúng đoạn đó với nội dung thật.
+
+- Chỉ dùng với **TLS** trên TCP: tcp, ws, httpupgrade, xhttp, grpc. Không dùng được với REALITY, kcp,
+  hysteria hay h3.
+- SNI thật phải là tên miền và khác tên miền giả.
+- Để trống TTL thì lõi tự đo số hop.
+- Fragment bị bỏ qua với server đang bật Spoof.
+- **Tự động Spoof SNI** (Cài đặt > Phân mảnh và Spoof SNI, mặc định tắt): server TLS có địa chỉ là một
+  tên miền khác SNI sẽ dùng địa chỉ đó làm tên miền giả.
+- Link chia sẻ có thêm `spoof`, `spoofMethod`, `spoofCount`, `spoofTTL`. App luôn dùng `decoy222`, vì
+  các phương thức khác cần root.
+
+## Chia sẻ Hotspot
+
+Menu > **Chia sẻ Hotspot**. Thiết bị bắt Wi-Fi từ điện thoại sẽ dùng chung VPN, không cần root.
+
+- Cần ứng dụng [Shizuku](https://shizuku.rikka.app/) đang chạy. Shizuku ghép nối không dây ngay trên
+  máy (Android 11 trở lên) và phải bật lại sau mỗi lần khởi động lại máy.
+- Nên dùng Android 13 trở lên. Trên Android 11 và 12, một số máy thiếu thành phần hệ thống cần thiết.
+- Bật VPN trước rồi mới chia sẻ. Tên và mật khẩu Wi-Fi lấy theo cài đặt hotspot của máy.
+
+## Tốc độ và ổn định
+
+Cài đặt > **Tốc độ và ổn định**:
+
+- **Tự nối lại** (bật): khi ứng dụng gửi dữ liệu mà khoảng 9 giây không nhận được gì, app thử vào mạng qua
+  VPN. Nếu không được, app phân giải lại tên máy chủ và khởi động lại lõi, còn VPN vẫn bật. Mỗi lần thất
+  bại thì giãn thời gian thử, tối đa 2 phút.
+- **Giữ kết nối lâu dài** (bật): keep-alive 30 giây, bỏ kết nối chết sau 30 giây, giữ kết nối im lặng tới 30 phút.
+- **Tăng tốc tải và DNS** (bật): bộ đệm 128 KB mỗi kết nối, trả lời DNS từ bộ nhớ đệm trong lúc hỏi lại.
+- **Đo và giảm độ trễ**: đo thời gian mở kết nối mới khi có và không có Mux, rồi bật Mux cho riêng máy chủ
+  đó nếu nhanh hơn ít nhất 15%. Máy chủ phải hỗ trợ Mux (VLESS, VMess qua tcp, ws, httpupgrade, grpc).
+- **Chặn QUIC** (tắt): buộc YouTube, Chrome... dùng TCP.
+
+Ping thấp nhất vẫn do khoảng cách tới máy chủ quyết định. Mux chỉ bỏ thời gian bắt tay của mỗi kết nối mới.
+
+## Hình nền
+
+Cài đặt > **Hình nền ứng dụng**: chọn ảnh trong thư viện hoặc dán link `https://….png/.jpg/.gif/.webp`
+(tối đa 25 MB), chỉnh độ phủ nền và màu chủ đề theo ảnh.
+
+## Cấu trúc
+
+| Thư mục | Nội dung |
+| --- | --- |
+| `android/` | Ứng dụng (Kotlin, Jetpack Compose) |
+| `core/libv2ray/` | Lớp bọc Xray-core cho Android |
+| `core/libv2ray/datapath/` | Đường truyền cho chia sẻ hotspot |
+| `core/patches/` | Các bản vá Spoof SNI và tự phục hồi áp lên Xray-core gốc |
+| `core/versions.env` | Phiên bản và mã băm của các nguồn được dùng |
+| `scripts/` | Script build lõi, hev-socks5-tunnel, tạo icon và âm thanh |
+
+## Build
+
+Cần JDK 21, Go 1.27, Android SDK (`platforms;android-37.1`, `build-tools;37.0.0`) và NDK
+`30.0.16248370`.
+
+```bash
+export ANDROID_HOME=/đường/dẫn/sdk
+export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370
+export NDK_HOME=$ANDROID_NDK_HOME
+scripts/build-core.sh      # android/app/libs/libv2ray.aar
+scripts/build-hevtun.sh    # android/app/libs/<abi>/
+cd android
+./gradlew :app:testDebugUnitTest
+./gradlew :app:assembleRelease
+```
+
+APK tạo ra chưa ký; ký bằng `apksigner` với khoá của bạn. Mọi bản cập nhật phải dùng cùng một khoá.
+
+## Đóng góp
+
+Xem [CONTRIBUTING.md](CONTRIBUTING.md) để báo lỗi hoặc gửi mã, và [SECURITY.md](SECURITY.md) để báo lỗ hổng.
+Thay đổi của từng bản ở [CHANGELOG.md](CHANGELOG.md).
 
 ## Ghi công
 
 Made by Tnvan & Opus · [nekovpn.org](https://nekovpn.org)
 
 Cảm ơn các dự án v2rayNG, Xray-core, Magic V2Ray và hev-socks5-tunnel.
-Phát hành theo giấy phép GPL-3.0.
+
+## Giấy phép
+
+GPL-3.0, xem [LICENSE](LICENSE). Khi phát hành APK phải cung cấp mã nguồn tương ứng. Nguồn gốc của
+từng phần ở [NOTICE.md](NOTICE.md).

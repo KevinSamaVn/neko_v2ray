@@ -1,0 +1,137 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: HuskyDG <151985750+vincentng295@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 10:32:06 +0700
+Subject: [PATCH 7/8] let finalmask TCP masks work with spoofing  (fragment
+ splits only the real data)
+
+---
+ .../tls/tlsspoof/fragment_linux_test.go       | 73 +++++++++++++++++++
+ transport/internet/tls/tlsspoof/spoof.go      | 18 ++++-
+ 2 files changed, 89 insertions(+), 2 deletions(-)
+ create mode 100644 transport/internet/tls/tlsspoof/fragment_linux_test.go
+
+diff --git a/transport/internet/tls/tlsspoof/fragment_linux_test.go b/transport/internet/tls/tlsspoof/fragment_linux_test.go
+new file mode 100644
+index 0000000..b704cbd
+--- /dev/null
++++ b/transport/internet/tls/tlsspoof/fragment_linux_test.go
+@@ -0,0 +1,73 @@
++package tlsspoof
++
++import (
++	"bytes"
++	"io"
++	"net"
++	"os"
++	"testing"
++
++	"github.com/xtls/xray-core/transport/internet/finalmask/fragment"
++)
++
++type countingConn struct {
++	net.Conn
++	writes [][]byte
++}
++
++func (c *countingConn) Write(b []byte) (int, error) {
++	c.writes = append(c.writes, bytes.Clone(b))
++	return c.Conn.Write(b)
++}
++
++func (c *countingConn) RawConn() net.Conn { return c.Conn }
++
++// Needs CAP_NET_RAW.
++func TestFragmentUnderSpoof(t *testing.T) {
++	if os.Geteuid() != 0 {
++		t.Skip("needs root")
++	}
++	l, err := net.Listen("tcp", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer l.Close()
++	got := make(chan []byte, 1)
++	go func() {
++		c, err := l.Accept()
++		if err != nil {
++			return
++		}
++		b, _ := io.ReadAll(c)
++		got <- b
++	}()
++	tcp, err := net.Dial("tcp", l.Addr().String())
++	if err != nil {
++		t.Fatal(err)
++	}
++	wire := &countingConn{Conn: tcp}
++	masked, _ := fragment.NewConnClient(&fragment.Config{
++		PacketsTo: 1, LengthsMin: []int64{20}, LengthsMax: []int64{20},
++		DelaysMin: []int64{2}, DelaysMax: []int64{2},
++	}, wire, false)
++	spoofed, err := NewConn(masked, MethodWrongSequence, "allowed.example.com", 1, 0)
++	if err != nil {
++		t.Fatal(err)
++	}
++	hello, err := buildFakeClientHello("real.example.com")
++	if err != nil {
++		t.Fatal(err)
++	}
++	if _, err := spoofed.Write(hello); err != nil {
++		t.Fatal(err)
++	}
++	spoofed.Close()
++	server := <-got
++	if len(wire.writes) < 2 {
++		t.Fatalf("real hello was not split: %d write(s)", len(wire.writes))
++	}
++	if !bytes.Equal(server, bytes.Join(wire.writes, nil)) {
++		t.Fatal("server saw bytes other than the fragmented real hello")
++	}
++	t.Log("real hello sent in", len(wire.writes), "pieces")
++}
+diff --git a/transport/internet/tls/tlsspoof/spoof.go b/transport/internet/tls/tlsspoof/spoof.go
+index 55727f8..94ecbe9 100644
+--- a/transport/internet/tls/tlsspoof/spoof.go
++++ b/transport/internet/tls/tlsspoof/spoof.go
+@@ -191,7 +191,10 @@ type Conn struct {
+ // ttl is only used by MethodLowTTL (see ParseTTL).
+ func NewConn(conn net.Conn, method Method, fakeSNI string, maxInjections int, ttl uint8) (*Conn, error) {
+ 	confirm := defaultConfirmConfig(method)
+-	spoofer, err := newRawSpoofer(conn, method, confirm, ttl)
++	// The fake goes out on a raw socket, so masks never touch it. Real data
++	// keeps going through conn, so a finalmask fragment still splits it.
++	sock := socketOf(conn)
++	spoofer, err := newRawSpoofer(sock, method, confirm, ttl)
+ 	if err != nil {
+ 		return nil, wrapPermissionError(err)
+ 	}
+@@ -201,7 +204,7 @@ func NewConn(conn net.Conn, method Method, fakeSNI string, maxInjections int, tt
+ 		return nil, err
+ 	}
+ 	result.respoof = func() (rawSpoofer, error) {
+-		fresh, err := newRawSpoofer(conn, method, confirm, ttl)
++		fresh, err := newRawSpoofer(sock, method, confirm, ttl)
+ 		if err != nil {
+ 			return nil, wrapPermissionError(err)
+ 		}
+@@ -210,6 +213,17 @@ func NewConn(conn net.Conn, method Method, fakeSNI string, maxInjections int, tt
+ 	return result, nil
+ }
+ 
++// socketOf returns the connection under any finalmask TCP masks.
++func socketOf(conn net.Conn) net.Conn {
++	for {
++		mask, ok := conn.(interface{ RawConn() net.Conn })
++		if !ok || mask.RawConn() == nil {
++			return conn
++		}
++		conn = mask.RawConn()
++	}
++}
++
+ func defaultConfirmConfig(method Method) confirmConfig {
+ 	return confirmConfig{
+ 		enabled:  method == MethodWrongSequence,
+-- 
+2.43.0
+

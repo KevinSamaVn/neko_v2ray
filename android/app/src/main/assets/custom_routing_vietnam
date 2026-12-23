@@ -1,0 +1,43 @@
+[
+  {
+    "remarks": "Chặn UDP 443 (QUIC)",
+    "outboundTag": "block",
+    "port": "443",
+    "network": "udp"
+  },
+  {
+    "remarks": "Chặn quảng cáo",
+    "outboundTag": "block",
+    "domain": [
+      "geosite:category-ads-all"
+    ]
+  },
+  {
+    "remarks": "Đi thẳng: IP mạng nội bộ (LAN)",
+    "outboundTag": "direct",
+    "ip": [
+      "geoip:private"
+    ]
+  },
+  {
+    "remarks": "Đi thẳng: tên miền nội bộ (LAN)",
+    "outboundTag": "direct",
+    "domain": [
+      "geosite:private"
+    ]
+  },
+  {
+    "remarks": "Đi thẳng: tên miền .vn",
+    "outboundTag": "direct",
+    "domain": [
+      "domain:vn"
+    ]
+  },
+  {
+    "remarks": "Đi thẳng: IP Việt Nam",
+    "outboundTag": "direct",
+    "ip": [
+      "geoip:vn"
+    ]
+  }
+]

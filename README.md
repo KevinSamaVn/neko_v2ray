@@ -62,6 +62,7 @@ Menu > **Chia sẻ Hotspot**. Thiết bị bắt Wi-Fi từ điện thoại sẽ
   máy (Android 11 trở lên) và phải bật lại sau mỗi lần khởi động lại máy.
 - Nên dùng Android 13 trở lên. Trên Android 11 và 12, một số máy thiếu thành phần hệ thống cần thiết.
 - Bật VPN trước rồi mới chia sẻ. Tên và mật khẩu Wi-Fi lấy theo cài đặt hotspot của máy.
+<img src="branding/s3.jpg" width="160" alt="Neko v2ray">
 
 ## Tốc độ và ổn định
 
@@ -82,6 +83,7 @@ Ping thấp nhất vẫn do khoảng cách tới máy chủ quyết định. Mux
 
 Cài đặt > **Hình nền ứng dụng**: chọn ảnh trong thư viện hoặc dán link `https://….png/.jpg/.gif/.webp`
 (tối đa 25 MB), chỉnh độ phủ nền và màu chủ đề theo ảnh.
+<img src="branding/s2.jpg" width="160" alt="Neko v2ray">
 
 ## Cấu trúc
 

@@ -7,7 +7,6 @@ Xray-core v26.12.22. App có giao diện pixel 8-bit, cài sẵn cấu hình h�
 
 ## Tính năng nổi bật
 
-- Spoof SNI (decoy222): gửi kèm tên miền giả khi mở kết nối TLS, bật riêng cho từng máy chủ.
 - Tự nối lại: phát hiện lúc VPN báo đã kết nối nhưng không có mạng, rồi khôi phục mà không tắt VPN.
 - Đo và giảm độ trễ: so sánh hai cách mở kết nối và tự bật Mux nếu nhanh hơn.
 - Giữ kết nối lâu dài: hạn chế gián đoạn khi nhắn tin, gọi điện và nhận thông báo.
@@ -43,9 +42,6 @@ DNS kết nối trực tiếp chỉ được dùng khi có quy tắc định tuy
 
 Mở server > phần TLS > bật **SNI giả (Spoof SNI)** > nhập tên miền giả > lưu. Server đang dùng Spoof
 có nhãn `SPOOF` trong danh sách.
-
-App gửi một ClientHello mồi mang tên miền giả với TTL thấp. Thiết bị kiểm tra của nhà mạng thấy gói
-này trước, gói hết hạn trên đường đi, rồi hệ điều hành gửi lại đúng đoạn đó với nội dung thật.
 
 - Chỉ dùng với **TLS** trên TCP: tcp, ws, httpupgrade, xhttp, grpc. Không dùng được với REALITY, kcp,
   hysteria hay h3.

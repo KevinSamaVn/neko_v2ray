@@ -84,7 +84,8 @@ Ping thấp nhất vẫn do khoảng cách tới máy chủ quyết định. Mux
 
 Cài đặt > **Hình nền ứng dụng**: chọn ảnh trong thư viện hoặc dán link `https://….png/.jpg/.gif/.webp`
 (tối đa 25 MB), chỉnh độ phủ nền và màu chủ đề theo ảnh.
-<img src="branding/s3.jpg" width="160" alt="Neko v2ray">
+
+<img src="branding/s1.jpg" width="160" alt="Neko v2ray">
 
 ## Cấu trúc
 

@@ -1,0 +1,177 @@
+Decoy222: recover quickly from an outage
+
+A connection whose decoy got no answer is closed after about three seconds plus four round trips,
+so that the outbound dials again; before, every app waited for the eight second handshake timeout.
+A drop the server has answered after is no longer given up during an outage: auto used to move all
+new connections to IP options, which mobile carriers discard.
+---
+diff --git a/transport/internet/decoy/conn_linux.go b/transport/internet/decoy/conn_linux.go
+index 7377e6f..ed13f56 100644
+--- a/transport/internet/decoy/conn_linux.go
++++ b/transport/internet/decoy/conn_linux.go
+@@ -243,6 +243,10 @@ func (c *decoyConn) watchDecoy(before *unix.TCPInfo) {
+ func (c *decoyConn) verdict(before, info *unix.TCPInfo) {
+ 	wait := decoyPoll
+ 	deadline := time.Now().Add(decoyVerdictWait)
++	if before.Rtt > 0 {
++		// a slow mobile link needs several round trips for the resend and the answer
++		deadline = deadline.Add(4 * time.Duration(before.Rtt+before.Rttvar) * time.Microsecond)
++	}
+ 	gone := false
+ 	for {
+ 		closed := gone || info == nil || info.State == unix.BPF_TCP_CLOSE || info.State == unix.BPF_TCP_CLOSE_WAIT
+@@ -253,7 +257,7 @@ func (c *decoyConn) verdict(before, info *unix.TCPInfo) {
+ 		switch {
+ 		// a FIN counts as one byte received, unless we closed first
+ 		case got > 1 || got == 1 && (!closed || gone && info.State == unix.BPF_TCP_ESTABLISHED):
+-			ttls.worked(c.key)
++			ttls.worked(c.key, c.drop)
+ 			return
+ 		case closed, !time.Now().Before(deadline):
+ 			if c.reported.Load() {
+@@ -267,6 +271,11 @@ func (c *decoyConn) verdict(before, info *unix.TCPInfo) {
+ 			Count("noreply")
+ 			errors.LogWarning(c.ctx, "Decoy222: no answer from ", c.addr, " after the decoy sent with ", c.drop)
+ 			ttls.failed(c.key, c.drop)
++			if !closed && got == 0 {
++				// The handshake is dead. Ending it now lets the outbound dial again, instead of
++				// every app waiting for the handshake timeout.
++				c.Conn.Close()
++			}
+ 			return
+ 		}
+ 		// short steps: an fd closed right after the server data reads as a failure
+diff --git a/transport/internet/decoy/conn_windows.go b/transport/internet/decoy/conn_windows.go
+index 9bd65b4..f916461 100644
+--- a/transport/internet/decoy/conn_windows.go
++++ b/transport/internet/decoy/conn_windows.go
+@@ -258,7 +258,7 @@ func (c *decoyConn) watchDecoy() {
+ 		}
+ 		if info.BytesIn > before.BytesIn {
+ 			if c.key != "" {
+-				ttls.worked(c.key)
++				ttls.worked(c.key, c.drop)
+ 			}
+ 			return
+ 		}
+diff --git a/transport/internet/decoy/hops.go b/transport/internet/decoy/hops.go
+index 6cbfbea..c1bb4cf 100644
+--- a/transport/internet/decoy/hops.go
++++ b/transport/internet/decoy/hops.go
+@@ -26,6 +26,8 @@ type ttlEntry struct {
+ 	struck, guessed             bool
+ 	// bad: the decoy reached the server. gone: given up after decoys that got no answer
+ 	bad, gone [dropKinds]bool
++	// proven: the server answered after this drop, so a later silence is the network's fault
++	proven    [dropKinds]bool
+ 	at, until time.Time
+ 	busy      chan struct{}
+ }
+@@ -97,12 +99,12 @@ func (c *ttlCache) decoyTTL(key string, measure func() int) int {
+ 		return e.ttl()
+ 	}
+ 	margin, strikes := ttlMargin, 0
+-	var bad, gone [dropKinds]bool
++	var bad, gone, proven [dropKinds]bool
+ 	if e != nil {
+ 		margin, bad = e.margin, e.bad
+ 		// past ttlLifetime a drop given up gets another try
+ 		if now.Sub(e.at) < ttlLifetime {
+-			gone, strikes = e.gone, e.strikes
++			gone, strikes, proven = e.gone, e.strikes, e.proven
+ 		}
+ 	}
+ 	c.prune(now)
+@@ -115,7 +117,7 @@ func (c *ttlCache) decoyTTL(key string, measure func() int) int {
+ 		errors.LogDebug(context.Background(), "Decoy222: hop ", h.hop, " for ", server, " taken from a neighbour")
+ 		return e.ttl()
+ 	}
+-	e = &ttlEntry{margin: margin, bad: bad, gone: gone, strikes: strikes, busy: make(chan struct{})}
++	e = &ttlEntry{margin: margin, bad: bad, gone: gone, proven: proven, strikes: strikes, busy: make(chan struct{})}
+ 	c.m[key] = e
+ 	c.mu.Unlock()
+ 	hop := measure()
+@@ -179,7 +181,8 @@ func (c *ttlCache) works(key string, kind dropMode) bool {
+ 
+ // failed counts a decoy that got no answer. ttlFailLimit in a row re-measure the hop, or
+ // give a drop without a TTL up; the TTL drop is given up once ttlStrikeLimit measurements
+-// ended that way (a box that kills flows over a low TTL).
++// ended that way (a box that kills flows over a low TTL). A drop that worked here before is
++// kept: a network outage must not move every new connection to a drop nobody has tried.
+ func (c *ttlCache) failed(key string, d decoyDrop) {
+ 	c.mu.Lock()
+ 	defer c.mu.Unlock()
+@@ -208,16 +211,20 @@ func (c *ttlCache) failed(key string, d decoyDrop) {
+ 		}
+ 		e.strikes = 0
+ 	}
++	if e.proven[d.kind] {
++		return
++	}
+ 	e.gone[d.kind] = true
+ 	server := key[strings.Index(key, ">")+1:]
+ 	errors.LogWarning(context.Background(), "Decoy222: no answer from ", server, " after several decoys sent with ", d, ", auto tries another drop")
+ }
+ 
+-func (c *ttlCache) worked(key string) {
++func (c *ttlCache) worked(key string, d decoyDrop) {
+ 	c.mu.Lock()
+ 	defer c.mu.Unlock()
+ 	if e := c.settled(key); e != nil {
+ 		e.fails, e.strikes = 0, 0
++		e.proven[d.kind] = true
+ 	}
+ }
+ 
+diff --git a/transport/internet/decoy/hops_test.go b/transport/internet/decoy/hops_test.go
+index 4dd6923..8d4bc01 100644
+--- a/transport/internet/decoy/hops_test.go
++++ b/transport/internet/decoy/hops_test.go
+@@ -97,7 +97,7 @@ func TestDecoyTTLFailsInvalidate(t *testing.T) {
+ 	measure := fakeHop(19, &calls)
+ 	c.decoyTTL("k", measure)
+ 	c.failed("k", ttlDrop(c.m["k"].ttl()))
+-	c.worked("k")
++	c.worked("k", ttlDrop(17))
+ 	c.failed("k", ttlDrop(c.m["k"].ttl()))
+ 	if c.decoyTTL("k", measure); calls.Load() != 1 {
+ 		t.Fatalf("a success between two fails must keep the entry, measured %d times", calls.Load())
+@@ -218,3 +218,25 @@ func TestAutoGivesUpAFailingDrop(t *testing.T) {
+ 		t.Fatal("a drop given up gets another try after ttlLifetime")
+ 	}
+ }
++
++func TestAProvenDropSurvivesAnOutage(t *testing.T) {
++	c := newTTLCache()
++	now := time.Now()
++	c.now = func() time.Time { return now }
++	var calls atomic.Int32
++	measure := fakeHop(9, &calls)
++	c.worked("k", ttlDrop(c.decoyTTL("k", measure)))
++	for range 3 * ttlStrikeLimit {
++		ttl := c.decoyTTL("k", measure)
++		for range 2 * ttlFailLimit {
++			c.failed("k", ttlDrop(ttl))
++		}
++		now = now.Add(ttlRetry + time.Second)
++	}
++	if !c.works("k", dropTTL) {
++		t.Fatal("a drop the server answered after must not be given up in an outage")
++	}
++	if calls.Load() < 2 {
++		t.Fatal("the outage must still re-measure the hop")
++	}
++}
+diff --git a/transport/internet/decoy/lowttl_linux.go b/transport/internet/decoy/lowttl_linux.go
+index eccbc9e..f31ea17 100644
+--- a/transport/internet/decoy/lowttl_linux.go
++++ b/transport/internet/decoy/lowttl_linux.go
+@@ -34,7 +34,7 @@ func AutoLowTTL(ctx context.Context, conn gonet.Conn) (ttl uint8, report func(fa
+ 	}
+ 	return uint8(t), func(fake, server []byte) {
+ 		if !answers(fake, server) {
+-			ttls.worked(key)
++			ttls.worked(key, decoyDrop{kind: dropTTL, ttl: t})
+ 			return
+ 		}
+ 		errors.LogWarning(ctx, "tls_spoof: the fake sent with ttl ", t, " reached ", addr, ", lowering it")

@@ -1,0 +1,554 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: HuskyDG <151985750+vincentng295@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 14:10:31 +0700
+Subject: [PATCH 5/8] Add configurable low-TTL TLS spoofing
+
+Introduce the `low-ttl` spoof method with configurable TTL, validate its settings, and pass the option through TLS transport dialers. Add tests for TTL parsing and packet construction.
+---
+ infra/conf/transport_security.go              |  2 +
+ transport/internet/grpc/dial.go               |  2 +-
+ transport/internet/httpupgrade/dialer.go      |  2 +-
+ transport/internet/kcp/dialer.go              |  2 +-
+ transport/internet/raw/dialer.go              |  4 +-
+ transport/internet/splithttp/dialer.go        |  2 +-
+ transport/internet/tls/config.pb.go           | 22 ++++-
+ transport/internet/tls/config.proto           |  9 +-
+ transport/internet/tls/tls.go                 |  9 +-
+ .../internet/tls/tlsspoof/lowttl_test.go      | 97 +++++++++++++++++++
+ transport/internet/tls/tlsspoof/packet.go     |  2 +
+ transport/internet/tls/tlsspoof/raw_darwin.go |  4 +-
+ .../internet/tls/tlsspoof/raw_freebsd.go      |  4 +-
+ transport/internet/tls/tlsspoof/raw_linux.go  |  3 +-
+ transport/internet/tls/tlsspoof/raw_stub.go   |  2 +-
+ .../internet/tls/tlsspoof/raw_windows.go      |  5 +-
+ transport/internet/tls/tlsspoof/spoof.go      | 48 ++++++++-
+ transport/internet/websocket/dialer.go        |  2 +-
+ 18 files changed, 195 insertions(+), 26 deletions(-)
+ create mode 100644 transport/internet/tls/tlsspoof/lowttl_test.go
+
+diff --git a/infra/conf/transport_security.go b/infra/conf/transport_security.go
+index 9c2100b..bb3c5db 100644
+--- a/infra/conf/transport_security.go
++++ b/infra/conf/transport_security.go
+@@ -320,6 +320,7 @@ type TLSConfig struct {
+ 	Spoof                   string           `json:"spoof"`
+ 	SpoofMethod             string           `json:"spoofMethod"`
+ 	SpoofCount              int32            `json:"spoofCount"`
++	SpoofTTL                int32            `json:"spoofTTL"`
+ }
+ 
+ // Build implements Buildable.
+@@ -411,6 +412,7 @@ func (c *TLSConfig) Build() (proto.Message, error) {
+ 	config.Spoof = c.Spoof
+ 	config.SpoofMethod = c.SpoofMethod
+ 	config.SpoofCount = c.SpoofCount
++	config.SpoofTtl = c.SpoofTTL
+ 
+ 	return config, nil
+ }
+diff --git a/transport/internet/grpc/dial.go b/transport/internet/grpc/dial.go
+index ac7ec9c..88d3aef 100644
+--- a/transport/internet/grpc/dial.go
++++ b/transport/internet/grpc/dial.go
+@@ -161,7 +161,7 @@ func (d *dialer) getGrpcClient(ctx context.Context, dest net.Destination) (*grpc
+ 					if config.ServerName == "" && address.Family().IsDomain() {
+ 						config.ServerName = address.Domain()
+ 					}
+-					if spoofConn, err := tls.WrapWithSpoof(c, tlsConfig.Spoof, tlsConfig.SpoofMethod, tlsConfig.SpoofCount, config.ServerName); err != nil {
++					if spoofConn, err := tls.WrapWithSpoof(c, tlsConfig.Spoof, tlsConfig.SpoofMethod, tlsConfig.SpoofCount, tlsConfig.SpoofTtl, config.ServerName); err != nil {
+ 						c.Close()
+ 						return nil, err
+ 					} else {
+diff --git a/transport/internet/httpupgrade/dialer.go b/transport/internet/httpupgrade/dialer.go
+index 2106a37..e0b73f4 100644
+--- a/transport/internet/httpupgrade/dialer.go
++++ b/transport/internet/httpupgrade/dialer.go
+@@ -70,7 +70,7 @@ func dialhttpUpgrade(ctx context.Context, dest net.Destination, streamSettings *
+ 	tConfig := tls.ConfigFromStreamSettings(streamSettings)
+ 	if tConfig != nil {
+ 		tlsConfig := tConfig.GetTLSConfig(tls.WithDestination(dest), tls.WithNextProto("http/1.1"))
+-		if spoofConn, err := tls.WrapWithSpoof(pconn, tConfig.Spoof, tConfig.SpoofMethod, tConfig.SpoofCount, tlsConfig.ServerName); err != nil {
++		if spoofConn, err := tls.WrapWithSpoof(pconn, tConfig.Spoof, tConfig.SpoofMethod, tConfig.SpoofCount, tConfig.SpoofTtl, tlsConfig.ServerName); err != nil {
+ 			pconn.Close()
+ 			return nil, err
+ 		} else {
+diff --git a/transport/internet/kcp/dialer.go b/transport/internet/kcp/dialer.go
+index c1e80a1..172e47a 100644
+--- a/transport/internet/kcp/dialer.go
++++ b/transport/internet/kcp/dialer.go
+@@ -70,7 +70,7 @@ func DialKCP(ctx context.Context, dest net.Destination, streamSettings *internet
+ 
+ 	if config := tls.ConfigFromStreamSettings(streamSettings); config != nil {
+ 		tlsConfig := config.GetTLSConfig(tls.WithDestination(dest))
+-		if spoofConn, err := tls.WrapWithSpoof(iConn, config.Spoof, config.SpoofMethod, config.SpoofCount, tlsConfig.ServerName); err != nil {
++		if spoofConn, err := tls.WrapWithSpoof(iConn, config.Spoof, config.SpoofMethod, config.SpoofCount, config.SpoofTtl, tlsConfig.ServerName); err != nil {
+ 			iConn.Close()
+ 			return nil, err
+ 		} else {
+diff --git a/transport/internet/raw/dialer.go b/transport/internet/raw/dialer.go
+index 1e94dcd..4dc45fd 100644
+--- a/transport/internet/raw/dialer.go
++++ b/transport/internet/raw/dialer.go
+@@ -64,7 +64,7 @@ func Dial(ctx context.Context, dest net.Destination, streamSettings *internet.Me
+ 			}
+ 		}
+ 		if fingerprint := tls.GetFingerprint(config.Fingerprint); fingerprint != nil {
+-			if spoofConn, err := tls.WrapWithSpoof(conn, config.Spoof, config.SpoofMethod, config.SpoofCount, tlsConfig.ServerName); err != nil {
++			if spoofConn, err := tls.WrapWithSpoof(conn, config.Spoof, config.SpoofMethod, config.SpoofCount, config.SpoofTtl, tlsConfig.ServerName); err != nil {
+ 				return nil, err
+ 			} else {
+ 				conn = spoofConn
+@@ -76,7 +76,7 @@ func Dial(ctx context.Context, dest net.Destination, streamSettings *internet.Me
+ 				err = conn.(*tls.UConn).HandshakeContext(ctx)
+ 			}
+ 		} else {
+-			if spoofConn, err := tls.WrapWithSpoof(conn, config.Spoof, config.SpoofMethod, config.SpoofCount, tlsConfig.ServerName); err != nil {
++			if spoofConn, err := tls.WrapWithSpoof(conn, config.Spoof, config.SpoofMethod, config.SpoofCount, config.SpoofTtl, tlsConfig.ServerName); err != nil {
+ 				return nil, err
+ 			} else {
+ 				conn = spoofConn
+diff --git a/transport/internet/splithttp/dialer.go b/transport/internet/splithttp/dialer.go
+index c2242fb..396a4fb 100644
+--- a/transport/internet/splithttp/dialer.go
++++ b/transport/internet/splithttp/dialer.go
+@@ -164,7 +164,7 @@ func createHTTPClient(parentCtx context.Context, dest net.Destination, streamSet
+ 		}
+ 
+ 		if gotlsConfig != nil {
+-			if spoofConn, err := tls.WrapWithSpoof(conn, tlsConfig.Spoof, tlsConfig.SpoofMethod, tlsConfig.SpoofCount, gotlsConfig.ServerName); err != nil {
++			if spoofConn, err := tls.WrapWithSpoof(conn, tlsConfig.Spoof, tlsConfig.SpoofMethod, tlsConfig.SpoofCount, tlsConfig.SpoofTtl, gotlsConfig.ServerName); err != nil {
+ 				conn.Close()
+ 				return nil, err
+ 			} else {
+diff --git a/transport/internet/tls/config.pb.go b/transport/internet/tls/config.pb.go
+index ad7aa6d..277ac23 100644
+--- a/transport/internet/tls/config.pb.go
++++ b/transport/internet/tls/config.pb.go
+@@ -211,11 +211,15 @@ type Config struct {
+ 	// the real TLS handshake (sing-box style TLS spoofing).
+ 	Spoof string `protobuf:"bytes,24,opt,name=spoof,proto3" json:"spoof,omitempty"`
+ 	// How the spoofed ClientHello is corrupted to evade DPI: "wrong-sequence"
+-	// (default), "wrong-checksum", "wrong-ack", "wrong-md5" or
+-	// "wrong-timestamp".
++	// (default), "wrong-checksum", "wrong-ack", "wrong-md5", "wrong-timestamp"
++	// or "low-ttl" (valid packet whose TTL expires before the server).
+ 	SpoofMethod string `protobuf:"bytes,25,opt,name=spoof_method,json=spoofMethod,proto3" json:"spoof_method,omitempty"`
+ 	// Number of times to inject the fake ClientHello (0 or 1 = single-shot).
+-	SpoofCount    int32 `protobuf:"varint,26,opt,name=spoof_count,json=spoofCount,proto3" json:"spoof_count,omitempty"`
++	SpoofCount int32 `protobuf:"varint,26,opt,name=spoof_count,json=spoofCount,proto3" json:"spoof_count,omitempty"`
++	// IP TTL of the fake ClientHello for spoof_method "low-ttl" (default 3).
++	// Must be lower than the hop count to the server but high enough to reach
++	// the DPI box. Rejected for other methods.
++	SpoofTtl      int32 `protobuf:"varint,27,opt,name=spoof_ttl,json=spoofTtl,proto3" json:"spoof_ttl,omitempty"`
+ 	unknownFields protoimpl.UnknownFields
+ 	sizeCache     protoimpl.SizeCache
+ }
+@@ -397,6 +401,13 @@ func (x *Config) GetSpoofCount() int32 {
+ 	return 0
+ }
+ 
++func (x *Config) GetSpoofTtl() int32 {
++	if x != nil {
++		return x.SpoofTtl
++	}
++	return 0
++}
++
+ var File_transport_internet_tls_config_proto protoreflect.FileDescriptor
+ 
+ const file_transport_internet_tls_config_proto_rawDesc = "" +
+@@ -415,7 +426,7 @@ const file_transport_internet_tls_config_proto_rawDesc = "" +
+ 	"\x05Usage\x12\x10\n" +
+ 	"\fENCIPHERMENT\x10\x00\x12\x14\n" +
+ 	"\x10AUTHORITY_VERIFY\x10\x01\x12\x13\n" +
+-	"\x0fAUTHORITY_ISSUE\x10\x02\"\xa4\a\n" +
++	"\x0fAUTHORITY_ISSUE\x10\x02\"\xc1\a\n" +
+ 	"\x06Config\x12J\n" +
+ 	"\vcertificate\x18\x02 \x03(\v2(.xray.transport.internet.tls.CertificateR\vcertificate\x12\x1f\n" +
+ 	"\vserver_name\x18\x03 \x01(\tR\n" +
+@@ -441,7 +452,8 @@ const file_transport_internet_tls_config_proto_rawDesc = "" +
+ 	"\x05spoof\x18\x18 \x01(\tR\x05spoof\x12!\n" +
+ 	"\fspoof_method\x18\x19 \x01(\tR\vspoofMethod\x12\x1f\n" +
+ 	"\vspoof_count\x18\x1a \x01(\x05R\n" +
+-	"spoofCountBs\n" +
++	"spoofCount\x12\x1b\n" +
++	"\tspoof_ttl\x18\x1b \x01(\x05R\bspoofTtlBs\n" +
+ 	"\x1fcom.xray.transport.internet.tlsP\x01Z0github.com/xtls/xray-core/transport/internet/tls\xaa\x02\x1bXray.Transport.Internet.Tlsb\x06proto3"
+ 
+ var (
+diff --git a/transport/internet/tls/config.proto b/transport/internet/tls/config.proto
+index 770b724..a1214d5 100644
+--- a/transport/internet/tls/config.proto
++++ b/transport/internet/tls/config.proto
+@@ -94,10 +94,15 @@ message Config {
+   string spoof = 24;
+ 
+   // How the spoofed ClientHello is corrupted to evade DPI: "wrong-sequence"
+-  // (default), "wrong-checksum", "wrong-ack", "wrong-md5" or
+-  // "wrong-timestamp".
++  // (default), "wrong-checksum", "wrong-ack", "wrong-md5", "wrong-timestamp"
++  // or "low-ttl" (valid packet whose TTL expires before the server).
+   string spoof_method = 25;
+ 
+   // Number of times to inject the fake ClientHello (0 or 1 = single-shot).
+   int32 spoof_count = 26;
++
++  // IP TTL of the fake ClientHello for spoof_method "low-ttl" (default 3).
++  // Must be lower than the hop count to the server but high enough to reach
++  // the DPI box. Rejected for other methods.
++  int32 spoof_ttl = 27;
+ }
+diff --git a/transport/internet/tls/tls.go b/transport/internet/tls/tls.go
+index bf2af7c..a56f563 100644
+--- a/transport/internet/tls/tls.go
++++ b/transport/internet/tls/tls.go
+@@ -84,7 +84,8 @@ func Client(c net.Conn, config *tls.Config) net.Conn {
+ // before the real TLS handshake, causing DPI middleboxes to see the
+ // forged SNI while the actual connection proceeds normally.
+ // spoofCount controls how many Write() calls trigger injection (0 = single-shot).
+-func WrapWithSpoof(c net.Conn, spoofSNI string, spoofMethodStr string, spoofCount int32, serverName string) (net.Conn, error) {
++// spoofTTL is the IP TTL of the fake packet for the "low-ttl" method (0 = default).
++func WrapWithSpoof(c net.Conn, spoofSNI string, spoofMethodStr string, spoofCount int32, spoofTTL int32, serverName string) (net.Conn, error) {
+ 	spoofSNI, method, err := tlsspoof.ParseOptions(spoofSNI, spoofMethodStr)
+ 	if err != nil {
+ 		return nil, errors.New("tls_spoof: invalid options").Base(err)
+@@ -101,7 +102,11 @@ func WrapWithSpoof(c net.Conn, spoofSNI string, spoofMethodStr string, spoofCoun
+ 	if strings.EqualFold(spoofSNI, serverName) {
+ 		return nil, errors.New("tls_spoof: spoof must differ from server_name")
+ 	}
+-	wrapped, err := tlsspoof.NewConn(c, method, spoofSNI, int(spoofCount))
++	ttl, err := tlsspoof.ParseTTL(method, spoofTTL)
++	if err != nil {
++		return nil, errors.New("tls_spoof: invalid options").Base(err)
++	}
++	wrapped, err := tlsspoof.NewConn(c, method, spoofSNI, int(spoofCount), ttl)
+ 	if err != nil {
+ 		return nil, errors.New("tls_spoof: failed to create spoof conn").Base(err)
+ 	}
+diff --git a/transport/internet/tls/tlsspoof/lowttl_test.go b/transport/internet/tls/tlsspoof/lowttl_test.go
+new file mode 100644
+index 0000000..6e79d34
+--- /dev/null
++++ b/transport/internet/tls/tlsspoof/lowttl_test.go
+@@ -0,0 +1,97 @@
++package tlsspoof
++
++import (
++	"encoding/binary"
++	"net/netip"
++	"testing"
++)
++
++func TestParseMethodLowTTL(t *testing.T) {
++	m, err := ParseMethod("low-ttl")
++	if err != nil {
++		t.Fatal("ParseMethod(low-ttl): unexpected error:", err)
++	}
++	if m != MethodLowTTL {
++		t.Fatalf("expected MethodLowTTL, got %v", m)
++	}
++	if m.String() != "low-ttl" {
++		t.Fatalf("unexpected method string: %s", m.String())
++	}
++}
++
++func TestParseTTL(t *testing.T) {
++	cases := []struct {
++		name    string
++		method  Method
++		ttl     int32
++		want    uint8
++		wantErr bool
++	}{
++		{"low-ttl default", MethodLowTTL, 0, DefaultLowTTL, false},
++		{"low-ttl explicit", MethodLowTTL, 7, 7, false},
++		{"low-ttl max", MethodLowTTL, 255, 255, false},
++		{"low-ttl too big", MethodLowTTL, 256, 0, true},
++		{"low-ttl negative", MethodLowTTL, -1, 0, true},
++		{"other method unset", MethodWrongSequence, 0, 0, false},
++		{"other method set", MethodWrongChecksum, 5, 0, true},
++	}
++	for _, tc := range cases {
++		got, err := ParseTTL(tc.method, tc.ttl)
++		if (err != nil) != tc.wantErr {
++			t.Errorf("%s: err = %v, wantErr %v", tc.name, err, tc.wantErr)
++			continue
++		}
++		if err == nil && got != tc.want {
++			t.Errorf("%s: got %d, want %d", tc.name, got, tc.want)
++		}
++	}
++}
++
++func TestFakeTTL(t *testing.T) {
++	if got := fakeTTL(MethodLowTTL, 3, 64); got != 3 {
++		t.Fatalf("low-ttl should use configured TTL, got %d", got)
++	}
++	if got := fakeTTL(MethodWrongSequence, 3, 64); got != 64 {
++		t.Fatalf("other methods should keep the inherited TTL, got %d", got)
++	}
++}
++
++// low-ttl must produce a packet that is valid in every respect except that
++// its TTL is low: same seq/ack as the real data, correct checksum, no options.
++func TestLowTTLFrameIsValidButShortLived(t *testing.T) {
++	src := netip.MustParseAddrPort("198.51.100.9:50000")
++	dst := netip.MustParseAddrPort("203.0.113.5:443")
++	const sendNext, receiveNext = 1000, 2000
++	payload := []byte("fake client hello")
++
++	frame, err := buildSpoofFrame(MethodLowTTL, src, dst, sendNext, receiveNext, 0, ipHeaderInfo{ttl: 3, df: true}, nil, payload)
++	if err != nil {
++		t.Fatal("buildSpoofFrame:", err)
++	}
++	ip := IPv4(frame[:IPv4MinimumSize])
++	if ip.TTL() != 3 {
++		t.Fatalf("TTL = %d, want 3", ip.TTL())
++	}
++	tcp := TCP(frame[IPv4MinimumSize:])
++	if tcp.SequenceNumber() != sendNext {
++		t.Fatalf("seq = %d, want %d", tcp.SequenceNumber(), sendNext)
++	}
++	if tcp.AckNumber() != receiveNext {
++		t.Fatalf("ack = %d, want %d", tcp.AckNumber(), receiveNext)
++	}
++	if len(tcp.Options()) != 0 {
++		t.Fatalf("unexpected TCP options: %x", tcp.Options())
++	}
++
++	// wrong-checksum with the same inputs differs only by a flipped checksum,
++	// so XOR of the two checksums being 0xFFFF proves low-ttl's is the valid one.
++	bad, err := buildSpoofFrame(MethodWrongChecksum, src, dst, sendNext, receiveNext, 0, ipHeaderInfo{ttl: 3, df: true}, nil, payload)
++	if err != nil {
++		t.Fatal("buildSpoofFrame(wrong-checksum):", err)
++	}
++	good := binary.BigEndian.Uint16(frame[IPv4MinimumSize+16:])
++	flipped := binary.BigEndian.Uint16(bad[IPv4MinimumSize+16:])
++	if good^flipped != 0xFFFF {
++		t.Fatalf("low-ttl checksum %#04x is not the valid one (wrong-checksum has %#04x)", good, flipped)
++	}
++}
+diff --git a/transport/internet/tls/tlsspoof/packet.go b/transport/internet/tls/tlsspoof/packet.go
+index e178a68..ccd23a6 100644
+--- a/transport/internet/tls/tlsspoof/packet.go
++++ b/transport/internet/tls/tlsspoof/packet.go
+@@ -117,6 +117,8 @@ func resolveSpoofPacketInfo(method Method, sendNext, receiveNext, timestamp uint
+ 		packetInfo.options = buildMD5SignatureOptions()
+ 	case MethodWrongTimestamp:
+ 		packetInfo.options = buildWrongTimestampOptions(timestamp, tcpOptions)
++	case MethodLowTTL:
++		// packet is valid; only the IP TTL (set by the caller) differs
+ 	default:
+ 		return packetInfo, fmt.Errorf("tls_spoof: unknown method %v", method)
+ 	}
+diff --git a/transport/internet/tls/tlsspoof/raw_darwin.go b/transport/internet/tls/tlsspoof/raw_darwin.go
+index a71e6ea..8f14f9a 100644
+--- a/transport/internet/tls/tlsspoof/raw_darwin.go
++++ b/transport/internet/tls/tlsspoof/raw_darwin.go
+@@ -70,7 +70,7 @@ type darwinSpoofer struct {
+ 	ttl         uint8
+ }
+ 
+-func newRawSpoofer(conn net.Conn, method Method, confirm confirmConfig) (rawSpoofer, error) {
++func newRawSpoofer(conn net.Conn, method Method, confirm confirmConfig, ttl uint8) (rawSpoofer, error) {
+ 	if method == MethodWrongTimestamp {
+ 		return nil, errors.New("tls_spoof: wrong-timestamp is not supported on macOS")
+ 	}
+@@ -96,7 +96,7 @@ func newRawSpoofer(conn net.Conn, method Method, confirm confirmConfig) (rawSpoo
+ 		rawSockAddr: sockaddr,
+ 		sendNext:    sendNext,
+ 		receiveNext: receiveNext,
+-		ttl:         readSocketTTL(tcpConn, src.Addr().Is4()),
++		ttl:         fakeTTL(method, ttl, readSocketTTL(tcpConn, src.Addr().Is4())),
+ 	}, nil
+ }
+ 
+diff --git a/transport/internet/tls/tlsspoof/raw_freebsd.go b/transport/internet/tls/tlsspoof/raw_freebsd.go
+index 6e8feab..1375088 100644
+--- a/transport/internet/tls/tlsspoof/raw_freebsd.go
++++ b/transport/internet/tls/tlsspoof/raw_freebsd.go
+@@ -47,7 +47,7 @@ type freebsdSpoofer struct {
+ 	ttl         uint8
+ }
+ 
+-func newRawSpoofer(conn net.Conn, method Method, confirm confirmConfig) (rawSpoofer, error) {
++func newRawSpoofer(conn net.Conn, method Method, confirm confirmConfig, ttl uint8) (rawSpoofer, error) {
+ 	if method == MethodWrongTimestamp {
+ 		return nil, errors.New("tls_spoof: wrong-timestamp is not supported on FreeBSD")
+ 	}
+@@ -73,7 +73,7 @@ func newRawSpoofer(conn net.Conn, method Method, confirm confirmConfig) (rawSpoo
+ 		rawSockAddr: sockaddr,
+ 		sendNext:    sendNext,
+ 		receiveNext: receiveNext,
+-		ttl:         readSocketTTL(tcpConn, src.Addr().Is4()),
++		ttl:         fakeTTL(method, ttl, readSocketTTL(tcpConn, src.Addr().Is4())),
+ 	}, nil
+ }
+ 
+diff --git a/transport/internet/tls/tlsspoof/raw_linux.go b/transport/internet/tls/tlsspoof/raw_linux.go
+index 3c73aa3..56abcaf 100644
+--- a/transport/internet/tls/tlsspoof/raw_linux.go
++++ b/transport/internet/tls/tlsspoof/raw_linux.go
+@@ -32,7 +32,7 @@ type linuxSpoofer struct {
+ 	ttl         uint8
+ }
+ 
+-func newRawSpoofer(conn net.Conn, method Method, confirm confirmConfig) (rawSpoofer, error) {
++func newRawSpoofer(conn net.Conn, method Method, confirm confirmConfig, ttl uint8) (rawSpoofer, error) {
+ 	tcpConn, src, dst, err := tcpEndpoints(conn)
+ 	if err != nil {
+ 		return nil, err
+@@ -54,6 +54,7 @@ func newRawSpoofer(conn net.Conn, method Method, confirm confirmConfig) (rawSpoo
+ 		unix.Close(fd)
+ 		return nil, err
+ 	}
++	spoofer.ttl = fakeTTL(method, ttl, spoofer.ttl)
+ 	return spoofer, nil
+ }
+ 
+diff --git a/transport/internet/tls/tlsspoof/raw_stub.go b/transport/internet/tls/tlsspoof/raw_stub.go
+index 42891b2..e7e7814 100644
+--- a/transport/internet/tls/tlsspoof/raw_stub.go
++++ b/transport/internet/tls/tlsspoof/raw_stub.go
+@@ -10,6 +10,6 @@ import (
+ 
+ const PlatformSupported = false
+ 
+-func newRawSpoofer(conn net.Conn, method Method, confirm confirmConfig) (rawSpoofer, error) {
++func newRawSpoofer(conn net.Conn, method Method, confirm confirmConfig, ttl uint8) (rawSpoofer, error) {
+ 	return nil, errors.New("tls_spoof: unsupported platform")
+ }
+diff --git a/transport/internet/tls/tlsspoof/raw_windows.go b/transport/internet/tls/tlsspoof/raw_windows.go
+index 2da3d16..b6e668e 100644
+--- a/transport/internet/tls/tlsspoof/raw_windows.go
++++ b/transport/internet/tls/tlsspoof/raw_windows.go
+@@ -37,7 +37,10 @@ type windowsSpoofer struct {
+ 	runErr    atomic.Pointer[error]
+ }
+ 
+-func newRawSpoofer(conn net.Conn, method Method, confirm confirmConfig) (rawSpoofer, error) {
++func newRawSpoofer(conn net.Conn, method Method, confirm confirmConfig, ttl uint8) (rawSpoofer, error) {
++	if method == MethodLowTTL {
++		return nil, errors.New("tls_spoof: low-ttl is not supported on Windows")
++	}
+ 	_, src, dst, err := tcpEndpoints(conn)
+ 	if err != nil {
+ 		return nil, err
+diff --git a/transport/internet/tls/tlsspoof/spoof.go b/transport/internet/tls/tlsspoof/spoof.go
+index 69e5919..de2316a 100644
+--- a/transport/internet/tls/tlsspoof/spoof.go
++++ b/transport/internet/tls/tlsspoof/spoof.go
+@@ -17,6 +17,11 @@ const (
+ 	MethodWrongAcknowledgment
+ 	MethodWrongMD5Sig
+ 	MethodWrongTimestamp
++	// MethodLowTTL sends a fully valid ClientHello (correct seq/ack/checksum)
++	// whose IP TTL is too small to reach the server. A middlebox closer than
++	// that many hops still sees the fake SNI. Needs the TTL to be below the hop
++	// count to the server, otherwise the server accepts the fake as real data.
++	MethodLowTTL
+ )
+ 
+ const (
+@@ -25,8 +30,12 @@ const (
+ 	MethodNameWrongAcknowledgment = "wrong-ack"
+ 	MethodNameWrongMD5Sig         = "wrong-md5"
+ 	MethodNameWrongTimestamp      = "wrong-timestamp"
++	MethodNameLowTTL              = "low-ttl"
+ )
+ 
++// DefaultLowTTL is the TTL used by low-ttl when none is configured.
++const DefaultLowTTL uint8 = 3
++
+ func ParseOptions(spoof, method string) (string, Method, error) {
+ 	if spoof == "" {
+ 		if method != "" {
+@@ -59,11 +68,41 @@ func ParseMethod(s string) (Method, error) {
+ 		return MethodWrongMD5Sig, nil
+ 	case MethodNameWrongTimestamp:
+ 		return MethodWrongTimestamp, nil
++	case MethodNameLowTTL:
++		return MethodLowTTL, nil
+ 	default:
+ 		return 0, fmt.Errorf("tls_spoof: unknown method: %s", s)
+ 	}
+ }
+ 
++// ParseTTL validates the configured spoof TTL for method. 0 means "not set":
++// low-ttl then uses DefaultLowTTL. Other methods ignore the TTL but reject a
++// value that was set, so a misplaced spoofTTL is not silently dropped.
++func ParseTTL(method Method, ttl int32) (uint8, error) {
++	if ttl < 0 || ttl > 255 {
++		return 0, fmt.Errorf("tls_spoof: spoofTTL must be between 1 and 255, got %d", ttl)
++	}
++	if method != MethodLowTTL {
++		if ttl != 0 {
++			return 0, errors.New("tls_spoof: spoofTTL is only used by the low-ttl method")
++		}
++		return 0, nil
++	}
++	if ttl == 0 {
++		return DefaultLowTTL, nil
++	}
++	return uint8(ttl), nil
++}
++
++// fakeTTL returns the TTL to put on the fake packet: the configured one for
++// low-ttl, otherwise inherited is returned unchanged (0 => default TTL).
++func fakeTTL(method Method, configured, inherited uint8) uint8 {
++	if method == MethodLowTTL {
++		return configured
++	}
++	return inherited
++}
++
+ func (m Method) String() string {
+ 	switch m {
+ 	case MethodWrongSequence:
+@@ -76,6 +115,8 @@ func (m Method) String() string {
+ 		return MethodNameWrongMD5Sig
+ 	case MethodWrongTimestamp:
+ 		return MethodNameWrongTimestamp
++	case MethodLowTTL:
++		return MethodNameLowTTL
+ 	default:
+ 		return "unknown"
+ 	}
+@@ -135,9 +176,10 @@ type Conn struct {
+ 
+ // NewConn wraps a connection with TLS spoofing. maxInjections controls how
+ // many Write() calls will trigger a fake ClientHello injection (0 or 1 = single-shot).
+-func NewConn(conn net.Conn, method Method, fakeSNI string, maxInjections int) (*Conn, error) {
++// ttl is only used by MethodLowTTL (see ParseTTL).
++func NewConn(conn net.Conn, method Method, fakeSNI string, maxInjections int, ttl uint8) (*Conn, error) {
+ 	confirm := defaultConfirmConfig(method)
+-	spoofer, err := newRawSpoofer(conn, method, confirm)
++	spoofer, err := newRawSpoofer(conn, method, confirm, ttl)
+ 	if err != nil {
+ 		return nil, wrapPermissionError(err)
+ 	}
+@@ -147,7 +189,7 @@ func NewConn(conn net.Conn, method Method, fakeSNI string, maxInjections int) (*
+ 		return nil, err
+ 	}
+ 	result.respoof = func() (rawSpoofer, error) {
+-		fresh, err := newRawSpoofer(conn, method, confirm)
++		fresh, err := newRawSpoofer(conn, method, confirm, ttl)
+ 		if err != nil {
+ 			return nil, wrapPermissionError(err)
+ 		}
+diff --git a/transport/internet/websocket/dialer.go b/transport/internet/websocket/dialer.go
+index 6fbac0a..4aa9247 100644
+--- a/transport/internet/websocket/dialer.go
++++ b/transport/internet/websocket/dialer.go
+@@ -71,7 +71,7 @@ func dialWebSocket(ctx context.Context, dest net.Destination, streamSettings *in
+ 				}
+ 
+ 				// Wrap with TLS spoofing if configured
+-				if spoofConn, err := tls.WrapWithSpoof(pconn, tConfig.Spoof, tConfig.SpoofMethod, tConfig.SpoofCount, tlsConfig.ServerName); err != nil {
++				if spoofConn, err := tls.WrapWithSpoof(pconn, tConfig.Spoof, tConfig.SpoofMethod, tConfig.SpoofCount, tConfig.SpoofTtl, tlsConfig.ServerName); err != nil {
+ 					pconn.Close()
+ 					return nil, err
+ 				} else {
+-- 
+2.43.0
+

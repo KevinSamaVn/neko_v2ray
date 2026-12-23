@@ -1,0 +1,40 @@
+package com.v2ray.ang.helper
+
+import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
+import com.v2ray.ang.AppConfig
+import com.v2ray.ang.handler.MmkvManager
+
+/** Leave to keep running in the background, which phones otherwise take away to save battery. */
+object BackgroundPermission {
+
+    fun isGranted(context: Context): Boolean =
+        context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
+
+    /** True the first time the app is opened without the permission; the settings offer it later on. */
+    fun shouldAsk(context: Context): Boolean {
+        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_BATTERY_PROMPT_SHOWN, false)) return false
+        MmkvManager.encodeSettings(AppConfig.PREF_BATTERY_PROMPT_SHOWN, true)
+        return !isGranted(context)
+    }
+
+    /** Opens the system's question, or the list of apps on phones that lack it. */
+    @SuppressLint("BatteryLife")
+    fun request(context: Context) {
+        val question = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+        val steps = listOf(question, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        for (intent in if (isGranted(context)) steps.drop(1) else steps) {
+            try {
+                context.startActivity(intent)
+                return
+            } catch (_: ActivityNotFoundException) {
+            } catch (_: SecurityException) {
+            }
+        }
+    }
+}

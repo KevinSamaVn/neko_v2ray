@@ -1,0 +1,65 @@
+name: Báo lỗi
+description: App chạy sai, bị văng hoặc mất kết nối
+title: "[Lỗi] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Hãy xoá địa chỉ máy chủ, UUID, mật khẩu và link đăng ký** khỏi nhật ký và ảnh trước khi gửi.
+  - type: textarea
+    id: what
+    attributes:
+      label: Chuyện gì xảy ra?
+      description: Ghi cả điều bạn mong đợi.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Các bước tái hiện
+      placeholder: |
+        1. Mở ...
+        2. Bấm ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Phiên bản Neko v2ray
+      placeholder: 1.0.2, arm64-v8a
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Điện thoại và phiên bản Android
+      placeholder: vivo ..., Android 14
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: Loại máy chủ
+      description: Chỉ giao thức và cách truyền, không ghi địa chỉ.
+      placeholder: VLESS / WS / TLS, có bật Spoof SNI
+  - type: input
+    id: network
+    attributes:
+      label: Mạng và giờ xảy ra lỗi
+      placeholder: 4G Viettel, 19:22
+  - type: textarea
+    id: log
+    attributes:
+      label: Nhật ký
+      description: Menu > Logcat. Hãy xoá thông tin riêng trước khi dán.
+      render: text
+  - type: checkboxes
+    id: check
+    attributes:
+      label: Xác nhận
+      options:
+        - label: Tôi đang dùng bản mới nhất và đã tìm trong các issue có sẵn.
+          required: true
+        - label: Tôi đã xoá thông tin máy chủ và link đăng ký.
+          required: true

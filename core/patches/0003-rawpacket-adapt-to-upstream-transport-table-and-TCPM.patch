@@ -1,0 +1,115 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: HuskyDG <151985750+vincentng295@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 12:15:19 +0700
+Subject: [PATCH 3/8] rawpacket: adapt to upstream transport table and TCPMask
+ interface
+
+---
+ core/transports.go                            |  2 ++
+ .../finalmask/rawpacket/config_register.go    | 19 ++++++++-----------
+ .../internet/finalmask/rawpacket/conn.go      |  8 ++++++--
+ 3 files changed, 16 insertions(+), 13 deletions(-)
+
+diff --git a/core/transports.go b/core/transports.go
+index 79c6d42..ac93cba 100644
+--- a/core/transports.go
++++ b/core/transports.go
+@@ -2,6 +2,7 @@ package core
+ 
+ import (
+ 	"github.com/xtls/xray-core/transport/internet"
++	"github.com/xtls/xray-core/transport/internet/finalmask/rawpacket"
+ 	"github.com/xtls/xray-core/transport/internet/grpc"
+ 	"github.com/xtls/xray-core/transport/internet/httpupgrade"
+ 	"github.com/xtls/xray-core/transport/internet/hysteria"
+@@ -17,6 +18,7 @@ import (
+ // Update entries before building transport configurations or starting connections.
+ var Transports = map[string]internet.Transport{
+ 	"raw":            {NewConfig: func() interface{} { return new(raw.Config) }, NewDialer: internet.DialerFromFunc(raw.Dial), Listen: raw.ListenTCP},
++	"rawpacket":      {NewConfig: rawpacket.NewConfig, NewDialer: internet.DialerFromFunc(rawpacket.Dial), Listen: rawpacket.Listen},
+ 	"websocket":      {NewConfig: func() interface{} { return new(websocket.Config) }, NewDialer: internet.DialerFromFunc(websocket.Dial), Listen: websocket.ListenWS},
+ 	"httpupgrade":    {NewConfig: func() interface{} { return new(httpupgrade.Config) }, NewDialer: internet.DialerFromFunc(httpupgrade.Dial), Listen: httpupgrade.ListenHTTPUpgrade},
+ 	"xhttp":          {NewConfig: func() interface{} { return new(splithttp.Config) }, NewDialer: splithttp.NewDialer, Listen: splithttp.ListenXH},
+diff --git a/transport/internet/finalmask/rawpacket/config_register.go b/transport/internet/finalmask/rawpacket/config_register.go
+index 29f8305..05d3fc3 100644
+--- a/transport/internet/finalmask/rawpacket/config_register.go
++++ b/transport/internet/finalmask/rawpacket/config_register.go
+@@ -4,7 +4,6 @@ import (
+ 	"context"
+ 	stdnet "net"
+ 
+-	"github.com/xtls/xray-core/common"
+ 	"github.com/xtls/xray-core/common/net"
+ 	"github.com/xtls/xray-core/transport/internet"
+ 	"github.com/xtls/xray-core/transport/internet/stat"
+@@ -30,15 +29,8 @@ func (l *rawpacketListener) Addr() stdnet.Addr {
+ 	return l.addr
+ }
+ 
+-func init() {
+-	common.Must(internet.RegisterProtocolConfigCreator(ProtocolName, func() interface{} {
+-		return new(Config)
+-	}))
+-	common.Must(internet.RegisterTransportDialer(ProtocolName, Dial))
+-	common.Must(internet.RegisterTransportListener(ProtocolName, listenRawpacket))
+-}
+-
+-func listenRawpacket(ctx context.Context, address net.Address, port net.Port, settings *internet.MemoryStreamConfig, handler internet.ConnHandler) (internet.Listener, error) {
++// Listen starts the rawpacket listener.
++func Listen(ctx context.Context, address net.Address, port net.Port, settings *internet.MemoryStreamConfig, handler internet.ConnHandler) (internet.Listener, error) {
+ 	config := settings.ProtocolSettings.(*Config)
+ 	if config.Mode == "remote" {
+ 		cfg, err := config.buildRelayConfig()
+@@ -66,9 +58,14 @@ func listenRawpacket(ctx context.Context, address net.Address, port net.Port, se
+ func Dial(ctx context.Context, dest net.Destination, streamSettings *internet.MemoryStreamConfig) (stat.Connection, error) {
+ 	config := streamSettings.ProtocolSettings.(*Config)
+ 
+-	conn, err := config.WrapConnClient(nil)
++	conn, err := config.WrapConnClient(ctx, nil, &dest, nil)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+ 	return stat.Connection(conn), nil
+ }
++
++// NewConfig returns an empty rawpacket transport configuration.
++func NewConfig() interface{} {
++	return new(Config)
++}
+diff --git a/transport/internet/finalmask/rawpacket/conn.go b/transport/internet/finalmask/rawpacket/conn.go
+index c4c4dde..1f4e267 100644
+--- a/transport/internet/finalmask/rawpacket/conn.go
++++ b/transport/internet/finalmask/rawpacket/conn.go
+@@ -1,15 +1,19 @@
+ package rawpacket
+ 
+ import (
++	"context"
+ 	"fmt"
+ 	"net"
+ 	"net/netip"
+ 	"strconv"
++
++	xnet "github.com/xtls/xray-core/common/net"
++	"github.com/xtls/xray-core/transport/internet"
+ )
+ 
+ func (c *Config) TCP() {}
+ 
+-func (c *Config) WrapConnClient(raw net.Conn) (net.Conn, error) {
++func (c *Config) WrapConnClient(_ context.Context, raw xnet.Conn, _ *xnet.Destination, _ *internet.MaskDialer) (xnet.Conn, error) {
+ 	if !PlatformSupported {
+ 		return nil, fmt.Errorf("rawpacket is not supported on this platform")
+ 	}
+@@ -29,7 +33,7 @@ func (c *Config) WrapConnClient(raw net.Conn) (net.Conn, error) {
+ 	}
+ }
+ 
+-func (c *Config) WrapConnServer(raw net.Conn) (net.Conn, error) {
++func (c *Config) WrapConnServer(_ context.Context, raw xnet.Conn) (xnet.Conn, error) {
+ 	// The relay is owned and started by the listener (listenRawpacket);
+ 	// starting it here too would run two relays over the same port.
+ 	return raw, nil
+-- 
+2.43.0
+

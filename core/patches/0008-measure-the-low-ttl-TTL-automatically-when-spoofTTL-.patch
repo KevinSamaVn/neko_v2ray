@@ -1,0 +1,247 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: HuskyDG <151985750+vincentng295@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 10:39:01 +0700
+Subject: [PATCH 8/8] measure the low-ttl TTL automatically when spoofTTL  is
+ unset
+
+---
+ transport/internet/decoy/lowttl_linux.go      | 49 +++++++++++++++++++
+ transport/internet/decoy/lowttl_linux_test.go | 24 +++++++++
+ transport/internet/decoy/lowttl_other.go      | 11 +++++
+ transport/internet/tls/config.proto           |  2 +-
+ .../internet/tls/tlsspoof/lowttl_test.go      |  2 +-
+ transport/internet/tls/tlsspoof/spoof.go      | 32 ++++++++++--
+ 6 files changed, 113 insertions(+), 7 deletions(-)
+ create mode 100644 transport/internet/decoy/lowttl_linux.go
+ create mode 100644 transport/internet/decoy/lowttl_linux_test.go
+ create mode 100644 transport/internet/decoy/lowttl_other.go
+
+diff --git a/transport/internet/decoy/lowttl_linux.go b/transport/internet/decoy/lowttl_linux.go
+new file mode 100644
+index 0000000..eccbc9e
+--- /dev/null
++++ b/transport/internet/decoy/lowttl_linux.go
+@@ -0,0 +1,49 @@
++//go:build linux
++
++package decoy
++
++import (
++	"bytes"
++	"context"
++	gonet "net"
++	"syscall"
++
++	"github.com/xtls/xray-core/common/errors"
++)
++
++// AutoLowTTL picks the TTL of a fake ClientHello sent beside conn: a little
++// under the measured hop count, cached like the decoy222 TTL. ttl is 0 when
++// unknown. Pass report the fake and the server's first bytes: a ServerHello
++// answering the fake means the TTL was too high, and lowers it from then on.
++func AutoLowTTL(ctx context.Context, conn gonet.Conn) (ttl uint8, report func(fake, server []byte)) {
++	sc, ok := conn.(syscall.Conn)
++	addr, isTCP := conn.RemoteAddr().(*gonet.TCPAddr)
++	if !ok || !isTCP {
++		return 0, nil
++	}
++	raw, err := sc.SyscallConn()
++	if err != nil {
++		return 0, nil
++	}
++	key := ttlKey(conn.LocalAddr(), addr)
++	t := ttls.decoyTTL(key, func() int {
++		return measureHop(ctx, raw, addr, addr.IP.To4() == nil, DialControllers())
++	})
++	if t <= 0 {
++		return 0, nil
++	}
++	return uint8(t), func(fake, server []byte) {
++		if !answers(fake, server) {
++			ttls.worked(key)
++			return
++		}
++		errors.LogWarning(ctx, "tls_spoof: the fake sent with ttl ", t, " reached ", addr, ", lowering it")
++		ttls.reached(key, decoyDrop{kind: dropTTL, ttl: t})
++	}
++}
++
++// answers reports whether server is a ServerHello echoing fake's session ID.
++func answers(fake, server []byte) bool {
++	sid := helloSessionID(fake)
++	return sid != nil && bytes.Equal(helloSessionID(server), sid)
++}
+diff --git a/transport/internet/decoy/lowttl_linux_test.go b/transport/internet/decoy/lowttl_linux_test.go
+new file mode 100644
+index 0000000..c83fa61
+--- /dev/null
++++ b/transport/internet/decoy/lowttl_linux_test.go
+@@ -0,0 +1,24 @@
++//go:build linux
++
++package decoy
++
++import "testing"
++
++func TestAnswersAndLowersTTL(t *testing.T) {
++	fake, err := freshHello("allowed.example.com")
++	if err != nil {
++		t.Fatal(err)
++	}
++	other, _ := freshHello("real.example.com")
++	// a ClientHello keeps its session ID where a ServerHello does
++	if !answers(fake, fake) || answers(fake, other) {
++		t.Fatal("session ID match is wrong")
++	}
++	c := newTTLCache()
++	key := "10.0.0.2>192.0.2.1:443"
++	first := c.decoyTTL(key, func() int { return 12 })
++	c.reached(key, decoyDrop{kind: dropTTL, ttl: first})
++	if next := c.decoyTTL(key, func() int { return 12 }); first != 10 || next != 9 {
++		t.Fatal(first, next)
++	}
++}
+diff --git a/transport/internet/decoy/lowttl_other.go b/transport/internet/decoy/lowttl_other.go
+new file mode 100644
+index 0000000..f2828bc
+--- /dev/null
++++ b/transport/internet/decoy/lowttl_other.go
+@@ -0,0 +1,11 @@
++//go:build !linux
++
++package decoy
++
++import (
++	"context"
++	gonet "net"
++)
++
++// AutoLowTTL is only implemented on Linux and Android.
++func AutoLowTTL(context.Context, gonet.Conn) (uint8, func(fake, server []byte)) { return 0, nil }
+diff --git a/transport/internet/tls/config.proto b/transport/internet/tls/config.proto
+index f4fc295..8b0f277 100644
+--- a/transport/internet/tls/config.proto
++++ b/transport/internet/tls/config.proto
+@@ -102,7 +102,7 @@ message Config {
+   // Number of times to inject the fake ClientHello (0 or 1 = single-shot).
+   int32 spoof_count = 26;
+ 
+-  // IP TTL of the fake ClientHello for spoof_method "low-ttl" (default 3).
++  // IP TTL of the fake ClientHello for spoof_method "low-ttl"; 0 = measured (Linux, Android), else 3.
+   // Must be lower than the hop count to the server but high enough to reach
+   // the DPI box. Rejected for other methods.
+   int32 spoof_ttl = 27;
+diff --git a/transport/internet/tls/tlsspoof/lowttl_test.go b/transport/internet/tls/tlsspoof/lowttl_test.go
+index 6e79d34..ae19907 100644
+--- a/transport/internet/tls/tlsspoof/lowttl_test.go
++++ b/transport/internet/tls/tlsspoof/lowttl_test.go
+@@ -27,7 +27,7 @@ func TestParseTTL(t *testing.T) {
+ 		want    uint8
+ 		wantErr bool
+ 	}{
+-		{"low-ttl default", MethodLowTTL, 0, DefaultLowTTL, false},
++		{"low-ttl auto", MethodLowTTL, 0, 0, false},
+ 		{"low-ttl explicit", MethodLowTTL, 7, 7, false},
+ 		{"low-ttl max", MethodLowTTL, 255, 255, false},
+ 		{"low-ttl too big", MethodLowTTL, 256, 0, true},
+diff --git a/transport/internet/tls/tlsspoof/spoof.go b/transport/internet/tls/tlsspoof/spoof.go
+index 94ecbe9..60b362a 100644
+--- a/transport/internet/tls/tlsspoof/spoof.go
++++ b/transport/internet/tls/tlsspoof/spoof.go
+@@ -1,12 +1,15 @@
+ package tlsspoof
+ 
+ import (
++	"context"
+ 	"errors"
+ 	"fmt"
+ 	"net"
+ 	"runtime"
+ 	"syscall"
+ 	"time"
++
++	"github.com/xtls/xray-core/transport/internet/decoy"
+ )
+ 
+ type Method int
+@@ -38,7 +41,8 @@ const (
+ 	MethodNameDecoy222            = "decoy222"
+ )
+ 
+-// DefaultLowTTL is the TTL used by low-ttl when none is configured.
++// DefaultLowTTL is what low-ttl falls back to when no TTL is configured and
++// the hop count can't be measured.
+ const DefaultLowTTL uint8 = 3
+ 
+ func ParseOptions(spoof, method string) (string, Method, error) {
+@@ -83,7 +87,7 @@ func ParseMethod(s string) (Method, error) {
+ }
+ 
+ // ParseTTL validates the configured spoof TTL for method. 0 means "not set":
+-// low-ttl then uses DefaultLowTTL. Other methods ignore the TTL but reject a
++// low-ttl and decoy222 then measure it. Other methods ignore the TTL but reject a
+ // value that was set, so a misplaced spoofTTL is not silently dropped.
+ func ParseTTL(method Method, ttl int32) (uint8, error) {
+ 	if ttl < 0 || ttl > 255 {
+@@ -98,9 +102,6 @@ func ParseTTL(method Method, ttl int32) (uint8, error) {
+ 		}
+ 		return 0, nil
+ 	}
+-	if ttl == 0 {
+-		return DefaultLowTTL, nil
+-	}
+ 	return uint8(ttl), nil
+ }
+ 
+@@ -184,6 +185,10 @@ type Conn struct {
+ 	// a fresh raw spoofer so it reads the current sequence numbers. nil disables it.
+ 	fakeSNI string
+ 	respoof func() (rawSpoofer, error)
++
++	// report, set by the automatic TTL, gets the server's first bytes
++	report   func(fake, server []byte)
++	reported bool
+ }
+ 
+ // NewConn wraps a connection with TLS spoofing. maxInjections controls how
+@@ -194,6 +199,13 @@ func NewConn(conn net.Conn, method Method, fakeSNI string, maxInjections int, tt
+ 	// The fake goes out on a raw socket, so masks never touch it. Real data
+ 	// keeps going through conn, so a finalmask fragment still splits it.
+ 	sock := socketOf(conn)
++	var report func(fake, server []byte)
++	if method == MethodLowTTL && ttl == 0 {
++		ttl, report = decoy.AutoLowTTL(context.Background(), sock)
++		if ttl == 0 {
++			ttl = DefaultLowTTL
++		}
++	}
+ 	spoofer, err := newRawSpoofer(sock, method, confirm, ttl)
+ 	if err != nil {
+ 		return nil, wrapPermissionError(err)
+@@ -203,6 +215,7 @@ func NewConn(conn net.Conn, method Method, fakeSNI string, maxInjections int, tt
+ 		spoofer.Close()
+ 		return nil, err
+ 	}
++	result.report = report
+ 	result.respoof = func() (rawSpoofer, error) {
+ 		fresh, err := newRawSpoofer(sock, method, confirm, ttl)
+ 		if err != nil {
+@@ -308,6 +321,15 @@ func (c *Conn) Write(b []byte) (n int, err error) {
+ 	return n, err
+ }
+ 
++func (c *Conn) Read(p []byte) (int, error) {
++	n, err := c.Conn.Read(p)
++	if n > 0 && c.report != nil && !c.reported {
++		c.reported = true
++		c.report(c.fakeHello, p[:n])
++	}
++	return n, err
++}
++
+ func (c *Conn) confirmFakeDropped() error {
+ 	if !c.confirm.enabled {
+ 		return nil
+-- 
+2.43.0
+

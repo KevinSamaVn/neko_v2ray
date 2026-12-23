@@ -1,0 +1,79 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#FFFFD34D"
+        android:pathData="M8,0h32v4h4v4h4v32h-4v4h-4v4h-32v-4h-4v-4h-4v-32h4v-4h4z" />
+    <group
+        android:translateX="12"
+        android:translateY="12">
+        <path
+            android:fillColor="#FF3B2A4A"
+            android:pathData="M11,2L13,2L13,11L11,11z" />
+    </group>
+    <group
+        android:translateX="12"
+        android:translateY="12">
+        <path
+            android:fillColor="#FF3B2A4A"
+            android:pathData="M6,4L8,4L8,6L6,6z" />
+    </group>
+    <group
+        android:translateX="12"
+        android:translateY="12">
+        <path
+            android:fillColor="#FF3B2A4A"
+            android:pathData="M16,4L18,4L18,6L16,6z" />
+    </group>
+    <group
+        android:translateX="12"
+        android:translateY="12">
+        <path
+            android:fillColor="#FF3B2A4A"
+            android:pathData="M4,6L6,6L6,8L4,8z" />
+    </group>
+    <group
+        android:translateX="12"
+        android:translateY="12">
+        <path
+            android:fillColor="#FF3B2A4A"
+            android:pathData="M18,6L20,6L20,8L18,8z" />
+    </group>
+    <group
+        android:translateX="12"
+        android:translateY="12">
+        <path
+            android:fillColor="#FF3B2A4A"
+            android:pathData="M2,8L4,8L4,18L2,18z" />
+    </group>
+    <group
+        android:translateX="12"
+        android:translateY="12">
+        <path
+            android:fillColor="#FF3B2A4A"
+            android:pathData="M20,8L22,8L22,18L20,18z" />
+    </group>
+    <group
+        android:translateX="12"
+        android:translateY="12">
+        <path
+            android:fillColor="#FF3B2A4A"
+            android:pathData="M4,18L6,18L6,20L4,20z" />
+    </group>
+    <group
+        android:translateX="12"
+        android:translateY="12">
+        <path
+            android:fillColor="#FF3B2A4A"
+            android:pathData="M18,18L20,18L20,20L18,20z" />
+    </group>
+    <group
+        android:translateX="12"
+        android:translateY="12">
+        <path
+            android:fillColor="#FF3B2A4A"
+            android:pathData="M6,20L18,20L18,22L6,22z" />
+    </group>
+</vector>

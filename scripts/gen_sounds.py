@@ -67,6 +67,8 @@ SOUNDS = {
         + tone(C6, C6, 75, decay=1) + tone(G5, G5, 50, decay=1) + tone(C6, C6, 230, decay=3), 0.38, 0.40),
     "sfx_disconnect": (
         tone(G5, G5, 75, decay=1) + tone(E5, E5, 75, decay=1) + tone(C5, 392, 230, decay=3), 0.38, 0.40),
+    # One letter of the guide being spoken; played at slightly different speeds.
+    "sfx_talk": (tone(554, 554, 50, duty=0.25, decay=0.5), 0.45, 0.36),
     "sfx_test": (tone(C6, C6, 40, duty=0.25) + rest(35) + tone(C6, C6, 40, duty=0.25) + rest(35)
                  + tone(E6, E6, 80, duty=0.25), 0.42, 0.34),
     "sfx_success": (tone(G5, G5, 60, decay=1) + tone(C6, C6, 60, decay=1) + tone(G6, G6, 180, decay=3), 0.38, 0.36),

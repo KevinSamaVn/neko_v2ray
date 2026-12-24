@@ -8,6 +8,7 @@ import java.util.Locale
 object SiteIcons {
     private val LINK_TAG = Regex("<link\\b[^>]*>", RegexOption.IGNORE_CASE)
     private val ATTRIBUTE = Regex("""([a-zA-Z-]+)\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))""")
+    private val SITE = Regex("^https?://[^/?#]+", RegexOption.IGNORE_CASE)
     private val IP = Regex("""[\d.]+|.*:.*""")
 
     /** Second-level names under which countries hand out domains, as in example.com.vn. */
@@ -15,8 +16,9 @@ object SiteIcons {
 
     /** The host of an http(s) link, or "" when there is none. */
     fun hostOf(link: String?): String {
-        val uri = runCatching { URI(link.orEmpty().trim()) }.getOrNull() ?: return ""
-        if (uri.scheme?.lowercase(Locale.ROOT) !in setOf("http", "https")) return ""
+        // Only the front part is parsed: names behind the # often hold spaces, which a URI may not.
+        val site = SITE.find(link.orEmpty().trim())?.value ?: return ""
+        val uri = runCatching { URI(site) }.getOrNull() ?: return ""
         return uri.host?.lowercase(Locale.ROOT).orEmpty()
     }
 

@@ -302,6 +302,8 @@ object HttpUtil {
             .url(url)
             .get()
             .header("Connection", "close")
+        request.userAgent?.let { requestBuilder.header("User-Agent", it) }
+        JsonUtil.parseHeadersToMap(request.requestHeaders).forEach { (name, value) -> requestBuilder.header(name, value) }
         if (request.httpPort != 0 && !request.proxyUsername.isNullOrBlank() && !request.proxyPassword.isNullOrBlank()) {
             requestBuilder.header("Proxy-Authorization", Credentials.basic(request.proxyUsername, request.proxyPassword))
         }

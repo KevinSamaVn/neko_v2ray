@@ -75,3 +75,8 @@ Thumbs.db
 *.p12
 keystore.properties
 __pycache__/
+
+# Windows
+windows/dist/
+windows/*.syso
+windows/lab/

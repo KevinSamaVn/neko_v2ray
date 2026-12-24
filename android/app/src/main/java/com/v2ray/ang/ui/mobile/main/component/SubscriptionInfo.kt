@@ -48,7 +48,6 @@ import com.v2ray.ang.R
 import com.v2ray.ang.dto.SubscriptionSummary
 import com.v2ray.ang.extension.toTrafficString
 import com.v2ray.ang.handler.FaviconStore
-import com.v2ray.ang.ui.mobile.compose.LocalPixelColors
 import com.v2ray.ang.ui.mobile.compose.PixelPanel
 import com.v2ray.ang.ui.mobile.compose.PixelUnit
 import com.v2ray.ang.util.Utils
@@ -73,13 +72,19 @@ fun SiteIcon(host: String, tint: Color, size: Dp, modifier: Modifier = Modifier)
     }
 }
 
-/** Data allowance, expiry and website of the subscription whose tab is selected. */
+/**
+ * Data allowance, expiry and website of the subscription whose tab is selected. See-through white with a
+ * gold frame in both themes, so that it cannot be taken for one more server.
+ */
 @Composable
 fun SubscriptionInfoPanel(info: SubscriptionSummary, modifier: Modifier = Modifier) {
     PixelPanel(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp),
+        color = Color.White.copy(alpha = 0.72f),
+        borderColor = Gold,
+        solid = true,
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
     ) {
         AnimatedContent(
@@ -87,51 +92,100 @@ fun SubscriptionInfoPanel(info: SubscriptionSummary, modifier: Modifier = Modifi
             transitionSpec = { (fadeIn(tween(180)) + slideInVertically { it / 4 }) togetherWith fadeOut(tween(90)) },
             label = "subscription"
         ) { shown ->
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                DataRow(shown)
-                ExpiryRow(shown)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    DataStat(shown, Modifier.weight(1f))
+                    ExpiryStat(shown, Modifier.weight(1f))
+                }
+                if (shown.total > 0) UsageBar(shown.usedShare)
                 WebsiteRow(shown)
             }
         }
     }
 }
 
+private val Gold = Color(0xFFFFC21A)
+private val Mint = Color(0xFF2FC884)
+private val Alarm = Color(0xFFB3152F)
+
+// The panel stays light in the dark theme too, so its text has colours of its own.
+private val Ink = Color(0xFF2A1830)
+private val Label = Color(0xFF7A4300)
+private val Soft = Color(0xFF52405E)
+private val Link = Color(0xFF0B4F94)
+
+private val SubscriptionSummary.usedShare: Float
+    get() = if (total > 0) (used.toFloat() / total).coerceIn(0f, 1f) else 0f
+
 @Composable
-private fun DataRow(info: SubscriptionSummary) {
-    val pixel = LocalPixelColors.current
-    val share = if (info.total > 0) (info.used.toFloat() / info.total).coerceIn(0f, 1f) else 0f
-    InfoRow(
-        icon = R.drawable.ic_database_24dp,
-        label = stringResource(R.string.sub_panel_data),
+private fun DataStat(info: SubscriptionSummary, modifier: Modifier) = Stat(
+    icon = R.drawable.ic_database_24dp,
+    label = stringResource(R.string.sub_panel_data),
+    value = if (info.hasUsage) info.used.toTrafficString() else "—",
+    detail = when {
+        !info.hasUsage -> stringResource(R.string.sub_panel_unknown)
+        info.total > 0 -> "/ ${info.total.toTrafficString()}"
+        else -> "/ ${stringResource(R.string.sub_info_unlimited)}"
+    },
+    valueColor = if (info.usedShare >= 0.9f) Alarm else Ink,
+    modifier = modifier
+)
+
+@Composable
+private fun ExpiryStat(info: SubscriptionSummary, modifier: Modifier) {
+    val now = remember(info) { System.currentTimeMillis() / 1000 }
+    val daysLeft = ((info.expire - now) / 86_400).toInt()
+    val date = remember(info.expire) { DateFormat.getDateInstance(DateFormat.SHORT).format(Date(info.expire * 1000)) }
+    Stat(
+        icon = R.drawable.ic_calendar_24dp,
+        label = stringResource(R.string.sub_panel_expiry),
         value = when {
-            !info.hasUsage -> stringResource(R.string.sub_panel_unknown)
-            info.total > 0 -> "${info.used.toTrafficString()} / ${info.total.toTrafficString()}"
-            else -> "${info.used.toTrafficString()} / ${stringResource(R.string.sub_info_unlimited)}"
+            !info.hasUsage -> "—"
+            info.expire <= 0 -> stringResource(R.string.sub_panel_no_expiry)
+            info.expire <= now -> stringResource(R.string.sub_panel_expired)
+            daysLeft < 1 -> stringResource(R.string.sub_panel_expires_today)
+            else -> stringResource(R.string.sub_panel_days_left, daysLeft)
         },
-        valueColor = if (info.total > 0 && share >= 0.9f) pixel.pingBad else MaterialTheme.colorScheme.onSurface
+        detail = when {
+            !info.hasUsage -> stringResource(R.string.sub_panel_unknown)
+            info.expire <= 0 -> ""
+            else -> date
+        },
+        valueColor = if (info.expire > 0 && daysLeft < 3) Alarm else Ink,
+        modifier = modifier
     )
-    if (info.total > 0) UsageBar(share)
+}
+
+/** One large value with its name above and a detail below. */
+@Composable
+private fun Stat(@DrawableRes icon: Int, label: String, value: String, detail: String, valueColor: Color, modifier: Modifier) {
+    Column(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(painterResource(icon), contentDescription = null, tint = Label, modifier = Modifier.size(20.dp))
+            Text(label.uppercase(), style = MaterialTheme.typography.bodySmall, color = Label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(value, style = MaterialTheme.typography.titleLarge, color = valueColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(detail, style = MaterialTheme.typography.bodySmall, color = Soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 /** A health bar made of blocks, filling up when it appears. */
 @Composable
 private fun UsageBar(share: Float) {
-    val pixel = LocalPixelColors.current
     var target by remember { mutableStateOf(0f) }
     LaunchedEffect(share) { target = share }
     val shown by animateFloatAsState(target, tween(700), label = "usage")
     val color = when {
-        share >= 0.9f -> pixel.red
-        share >= 0.7f -> pixel.gold
-        else -> pixel.mint
+        share >= 0.9f -> Alarm
+        share >= 0.7f -> Gold
+        else -> Mint
     }
-    val empty = MaterialTheme.colorScheme.surfaceVariant
+    val empty = Color(0xFFE6DCEB)
     Box(
         Modifier
             .fillMaxWidth()
-            .padding(start = 28.dp)
-            .height(12.dp)
-            .background(pixel.ink)
+            .height(16.dp)
+            .background(Ink)
             .padding(PixelUnit)
             .drawBehind {
                 val gap = 2.dp.toPx()
@@ -148,61 +202,23 @@ private fun UsageBar(share: Float) {
 }
 
 @Composable
-private fun ExpiryRow(info: SubscriptionSummary) {
-    val pixel = LocalPixelColors.current
-    val now = remember(info) { System.currentTimeMillis() / 1000 }
-    val daysLeft = (info.expire - now) / 86_400
-    val date = remember(info.expire) { DateFormat.getDateInstance(DateFormat.SHORT).format(Date(info.expire * 1000)) }
-    InfoRow(
-        icon = R.drawable.ic_calendar_24dp,
-        label = stringResource(R.string.sub_panel_expiry),
-        value = when {
-            !info.hasUsage -> stringResource(R.string.sub_panel_unknown)
-            info.expire <= 0 -> stringResource(R.string.sub_panel_no_expiry)
-            info.expire <= now -> stringResource(R.string.sub_panel_expired, date)
-            daysLeft < 1 -> stringResource(R.string.sub_panel_expires_today, date)
-            else -> stringResource(R.string.sub_panel_days_left, date, daysLeft.toInt())
-        },
-        valueColor = if (info.expire > 0 && daysLeft < 3) pixel.pingBad else MaterialTheme.colorScheme.onSurface
-    )
-}
-
-@Composable
 private fun WebsiteRow(info: SubscriptionSummary) {
     val context = LocalContext.current
-    InfoRow(
-        icon = R.drawable.ic_globe_24dp,
-        label = stringResource(R.string.sub_panel_website),
-        value = info.website.ifEmpty { stringResource(R.string.sub_panel_unknown) },
-        valueColor = if (info.websiteUrl != null) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
-        onClick = info.websiteUrl?.let { url -> { Utils.openUri(context, url) } }
-    )
-}
-
-@Composable
-private fun InfoRow(@DrawableRes icon: Int, label: String, value: String, valueColor: Color, onClick: (() -> Unit)? = null) {
+    val open = info.websiteUrl
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(if (open != null) Modifier.clickable { Utils.openUri(context, open) } else Modifier),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Icon(
-            painterResource(icon),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp)
-        )
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Icon(painterResource(R.drawable.ic_globe_24dp), stringResource(R.string.sub_panel_website), Modifier.size(20.dp), tint = Label)
         Text(
-            value,
+            info.website.ifEmpty { stringResource(R.string.sub_panel_unknown) },
             style = MaterialTheme.typography.bodyMedium,
-            color = valueColor,
+            color = if (open != null) Link else Soft,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = androidx.compose.ui.text.style.TextAlign.End,
-            modifier = Modifier.weight(1f)
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

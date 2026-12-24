@@ -226,7 +226,28 @@ class ServerUiState(
             spoofMethod = if (hasSpoof) SpoofSni.METHOD_DECOY222 else null,
             spoofCount = null,
             spoofTtl = if (hasSpoof) spoofTtl.trim().toIntOrNull() else null
+        ).also {
+            // Remembers that it was switched off here, or it would come back on by itself.
+            if (!spoofEnabled && SpoofSni.isPreset(it)) it.spoofMethod = SpoofSni.METHOD_OFF
+        }
+    }
+
+    /** Whether the server typed in so far is one that gets Spoof SNI by itself. */
+    val isSpoofPreset: Boolean
+        get() = SpoofSni.isPreset(
+            ProfileItem(
+                configType = configType, server = address, security = streamSecurity, sni = sni, host = host,
+                network = network, alpn = alpn, finalMask = finalMask
+            )
         )
+
+    /** Switches Spoof SNI on, with the usual decoy where nothing was entered. */
+    fun enableSpoof() {
+        if (spoof.isBlank() && !sni.trim().equals(SpoofSni.PRESET_DOMAIN, ignoreCase = true)) {
+            spoof = SpoofSni.PRESET_DOMAIN
+            if (spoofTtl.isBlank()) spoofTtl = SpoofSni.PRESET_TTL.toString()
+        }
+        spoofEnabled = true
     }
 
     // Preserve temporarily hidden fields without changing what a permanent save writes.
@@ -298,12 +319,12 @@ class ServerUiState(
                 echConfigList = initialConfig.echConfigList ?: "",
                 verifyPeerCertByName = initialConfig.verifyPeerCertByName ?: "",
                 pinnedCA256 = initialConfig.pinnedCA256 ?: "",
-                spoofEnabled = !initialConfig.spoof.isNullOrBlank(),
-                spoof = initialConfig.spoof ?: "",
+                spoofEnabled = !initialConfig.spoof.isNullOrBlank() || SpoofSni.isPreset(initialConfig),
+                spoof = initialConfig.spoof ?: if (SpoofSni.isPreset(initialConfig)) SpoofSni.PRESET_DOMAIN else "",
                 // A TTL given for another method was picked for that method; let decoy222 measure its own.
                 spoofTtl = initialConfig.spoofTtl
                     ?.takeIf { (initialConfig.spoofMethod ?: SpoofSni.METHOD_DECOY222) == SpoofSni.METHOD_DECOY222 }
-                    ?.toString() ?: ""
+                    ?.toString() ?: if (SpoofSni.isPreset(initialConfig)) SpoofSni.PRESET_TTL.toString() else ""
             )
 
         fun from(

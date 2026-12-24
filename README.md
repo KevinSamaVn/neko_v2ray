@@ -2,8 +2,8 @@
 
 <img src="branding/logo.png" width="160" alt="Neko v2ray">
 
-Neko v2ray là ứng dụng VPN/proxy mã nguồn mở cho Android, phát triển từ v2rayNG và dùng
-Xray-core v26.12.22. App có giao diện pixel 8-bit, cài sẵn cấu hình hợp lý và không cần root.
+Neko v2ray là ứng dụng VPN/proxy mã nguồn mở cho Android và Windows, dùng Xray-core v26.12.22. Bản Android
+phát triển từ v2rayNG và không cần root. App có giao diện pixel 8-bit và cài sẵn cấu hình hợp lý.
 
 ## Tính năng nổi bật
 
@@ -11,19 +11,30 @@ Xray-core v26.12.22. App có giao diện pixel 8-bit, cài sẵn cấu hình h�
 - Đo và giảm độ trễ: so sánh hai cách mở kết nối và tự bật Mux nếu nhanh hơn.
 - Giữ kết nối lâu dài: hạn chế gián đoạn khi nhắn tin, gọi điện và nhận thông báo.
 - Chia sẻ Hotspot: cho thiết bị khác dùng chung VPN qua Wi-Fi, cần ứng dụng Shizuku.
+- Thay Đổi Address: đổi địa chỉ cho nhiều cấu hình cùng lúc.
+- Neko hướng dẫn: linh vật pixel chỉ từng chức năng khi mở app lần đầu, bấm **?** để xem lại.
 - Giao diện pixel: hiệu ứng âm thanh 8-bit, chế độ sáng/tối, đổi hình nền theo ý thích.
 <img src="branding/s0.jpg" width="160" alt="Neko v2ray">
 
 ## Cài đặt
 
-Yêu cầu Android 7.0 trở lên.
+Tải ở mục [Releases](https://github.com/KevinSamaVn/neko_v2ray/releases).
 
-- arm64-v8a: dành cho hầu hết điện thoại hiện nay.
-- universal: dùng khi không biết máy thuộc loại nào.
+**Android Neko v2ray** (Android 7.0 trở lên)
 
-Tải APK ở mục [Releases](https://github.com/KevinSamaVn/neko_v2ray/releases), cài đặt, thêm máy chủ hoặc link đăng ký của bạn rồi bấm Kết nối.
+- `Android-…_arm64-v8a.apk`: dành cho hầu hết điện thoại hiện nay.
+- `Android-…_universal.apk`: dùng khi không biết máy thuộc loại nào.
+
+**Windows Neko v2ray** (Windows 10 hoặc 11, 64-bit)
+
+- `Windows-…_setup.exe`: bộ cài, nên dùng.
+- `Windows-…_portable.zip`: giải nén rồi chạy, không cần cài.
+
+Cài đặt, thêm máy chủ hoặc link đăng ký của bạn rồi bấm Kết nối.
 
 > Neko v2ray là ứng dụng kết nối, không kèm máy chủ. Hãy sử dụng theo đúng pháp luật nơi bạn sống.
+
+Các mục dưới đây nói về bản Android. Bản Windows có hướng dẫn riêng ở [windows/README.md](windows/README.md).
 
 ## Cài đặt sẵn
 
@@ -48,6 +59,8 @@ có nhãn `SPOOF` trong danh sách.
   hysteria hay h3.
 - SNI thật phải là tên miền và khác tên miền giả.
 - Để trống TTL thì lõi tự đo số hop.
+- Địa chỉ `www.speedtest.net` thì Spoof SNI tự bật, tên miền giả `www.speedtest.net`, TTL gói giả là 1.
+  Đổi nhanh địa chỉ cho nhiều cấu hình ở Menu > **Thay Đổi Address**.
 - Fragment bị bỏ qua với server đang bật Spoof.
 - **Tự động Spoof SNI** (Cài đặt > Phân mảnh và Spoof SNI, mặc định tắt): server TLS có địa chỉ là một
   tên miền khác SNI sẽ dùng địa chỉ đó làm tên miền giả.
@@ -91,7 +104,8 @@ Cài đặt > **Hình nền ứng dụng**: chọn ảnh trong thư viện hoặ
 
 | Thư mục | Nội dung |
 | --- | --- |
-| `android/` | Ứng dụng (Kotlin, Jetpack Compose) |
+| `android/` | Ứng dụng Android (Kotlin, Jetpack Compose) |
+| `windows/` | Ứng dụng Windows (Go, WebView2) |
 | `core/libv2ray/` | Lớp bọc Xray-core cho Android |
 | `core/libv2ray/datapath/` | Đường truyền cho chia sẻ hotspot |
 | `core/patches/` | Các bản vá Spoof SNI và tự phục hồi áp lên Xray-core gốc |
@@ -100,7 +114,7 @@ Cài đặt > **Hình nền ứng dụng**: chọn ảnh trong thư viện hoặ
 
 ## Build
 
-Cần JDK 21, Go 1.27, Android SDK (`platforms;android-37.1`, `build-tools;37.0.0`) và NDK
+Bản Windows: xem [windows/README.md](windows/README.md). Bản Android cần JDK 21, Go 1.27, Android SDK (`platforms;android-37.1`, `build-tools;37.0.0`) và NDK
 `30.0.16248370`.
 
 ```bash

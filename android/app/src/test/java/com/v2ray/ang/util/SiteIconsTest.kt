@@ -7,6 +7,9 @@ class SiteIconsTest {
     @Test
     fun `host is taken from web links only`() {
         assertEquals("sub.nekovpn.org", SiteIcons.hostOf("https://Sub.NekoVPN.org:8443/s/secret?x=1"))
+        assertEquals("nekovpn.org", SiteIcons.hostOf("https://nekovpn.org/sub/abc/vnpt#NEKOVPN.ORG Nền 0 đ Vinaphone :3"))
+        assertEquals("nekovpn.org", SiteIcons.hostOf("https://nekovpn.org/sub/abc/vnpt#NEKOVPN.ORG%20N%E1%BB%81n%20:3"))
+        assertEquals("nekovpn.org", SiteIcons.hostOf("https://nekovpn.org#a b"))
         assertEquals("", SiteIcons.hostOf("file:///etc/passwd"))
         assertEquals("", SiteIcons.hostOf("not a link"))
         assertEquals("", SiteIcons.hostOf(null))

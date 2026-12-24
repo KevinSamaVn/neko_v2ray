@@ -1,0 +1,4 @@
+wintun.dll 0.14.1 is the unmodified, signed build of WireGuard LLC, https://www.wintun.net
+Copyright (C) 2018-2021 WireGuard LLC. All Rights Reserved.
+It is distributed here together with software that uses it only through its documented API, as the
+"Prebuilt Binaries License" of Wintun permits. That licence is in the download on the site above.

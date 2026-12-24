@@ -204,7 +204,7 @@ private fun GroupTabItem(
             SiteIcon(
                 host = group.info?.host.orEmpty(),
                 tint = if (selected) pixel.onAccent else colors.onSurfaceVariant,
-                size = 20.dp
+                size = 24.dp
             )
             Spacer(Modifier.width(6.dp))
         }

@@ -21,6 +21,9 @@ object AppConfig {
 
     /** Preferences mapped to MMKV storage. */
     const val PREF_SNIFFING_ENABLED = "pref_sniffing_enabled"
+    const val PREF_TOUR_MAIN = "pref_tour_main"
+    const val PREF_TOUR_SERVERS = "pref_tour_servers"
+    const val PREF_TOUR_CONNECTED = "pref_tour_connected"
     const val PREF_AUTO_SPOOF_SNI = "pref_auto_spoof_sni"
     const val PREF_HIJACK_DNS = "pref_hijack_dns"
     const val PREF_AUTO_RECOVER = "pref_auto_recover"
@@ -231,6 +234,8 @@ object AppConfig {
     const val MSG_STATE_RESTART = 5
     const val MSG_STATE_RECONNECTING = 51
     const val MSG_STATE_RECONNECTED = 52
+    const val MSG_QUERY_TRAFFIC = 10
+    const val MSG_TRAFFIC = 101
     const val MSG_MEASURE_DELAY = 6
     const val MSG_MEASURE_DELAY_RESULT = 61
     const val MSG_MEASURE_DELAY_CANCEL = 62

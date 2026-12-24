@@ -41,8 +41,11 @@ import com.v2ray.ang.ui.mobile.compose.PixelPanel
 import com.v2ray.ang.ui.mobile.compose.bouncy
 import com.v2ray.ang.ui.mobile.compose.pixelBorder
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
+import com.v2ray.ang.ui.mobile.tour.TourSpot
+import com.v2ray.ang.ui.mobile.tour.tourSpot
 
 enum class MainDestination(@DrawableRes val iconRes: Int, @StringRes val labelRes: Int) {
+    ChangeAddress(R.drawable.ic_link_24dp, R.string.change_address_title),
     Subscriptions(R.drawable.ic_subscriptions_24dp, R.string.title_sub_setting),
     PerAppProxy(R.drawable.ic_per_apps_24dp, R.string.per_app_proxy_settings),
     Routing(R.drawable.ic_routing_24dp, R.string.routing_settings_title),
@@ -57,6 +60,7 @@ enum class MainDestination(@DrawableRes val iconRes: Int, @StringRes val labelRe
 
 internal val primaryDrawerItems = listOf(
     MainDestination.Subscriptions,
+    MainDestination.ChangeAddress,
     MainDestination.PerAppProxy,
     MainDestination.Routing,
     MainDestination.Hotspot,
@@ -130,6 +134,13 @@ fun MainDrawerContent(drawerState: DrawerState, onNavigate: (MainDestination) ->
                 }
             }
             drawerItems.forEachIndexed { index, item ->
+                val spot = when (item) {
+                    MainDestination.Subscriptions -> TourSpot.Subscriptions
+                    MainDestination.ChangeAddress -> TourSpot.Address
+                    MainDestination.Settings -> TourSpot.Settings
+                    MainDestination.Website -> TourSpot.Website
+                    else -> null
+                }
                 if (index == primaryDrawerItems.size) AppDivider(Modifier.padding(vertical = 4.dp))
                 // The entries slide in one after the other while the drawer opens.
                 val shown by animateFloatAsState(
@@ -140,6 +151,7 @@ fun MainDrawerContent(drawerState: DrawerState, onNavigate: (MainDestination) ->
                 PixelPanel(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(if (spot != null) Modifier.tourSpot(spot) else Modifier)
                         .graphicsLayer {
                             translationX = (shown - 1f) * 48.dp.toPx()
                             alpha = shown

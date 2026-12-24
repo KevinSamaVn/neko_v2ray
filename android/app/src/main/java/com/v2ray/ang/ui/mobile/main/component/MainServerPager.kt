@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.core.SpoofSni
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.LocateTarget
 import com.v2ray.ang.dto.entities.ProfileItem
@@ -76,11 +77,12 @@ import com.v2ray.ang.ui.mobile.compose.PixelTag
 import com.v2ray.ang.ui.mobile.compose.ReorderableGridItem
 import com.v2ray.ang.ui.mobile.compose.ReorderableListItem
 import com.v2ray.ang.ui.mobile.compose.colorConfigType
-import com.v2ray.ang.ui.mobile.compose.colorPing
-import com.v2ray.ang.ui.mobile.compose.colorPingRed
+import com.v2ray.ang.ui.mobile.compose.DelayTag
 import com.v2ray.ang.ui.mobile.compose.pixelBorder
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
 import com.v2ray.ang.ui.mobile.main.MainAction
+import com.v2ray.ang.ui.mobile.tour.TourSpot
+import com.v2ray.ang.ui.mobile.tour.tourSpot
 import com.v2ray.ang.vm.MainViewModel
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -133,7 +135,7 @@ internal fun buildServerRowUiModel(
         typeDescription = serverProtocolDescription(profile),
         testDelayMillis = server.testDelayMillis,
         subscriptionBadge = subscriptionRemarks.firstOrNull()?.toString().orEmpty(),
-        hasSpoof = profile.security == AppConfig.TLS && !profile.spoof.isNullOrBlank(),
+        hasSpoof = profile.security == AppConfig.TLS && !profile.spoof.isNullOrBlank() || SpoofSni.isPreset(profile),
     )
 }
 
@@ -416,11 +418,6 @@ private fun ServerListItem(
     actions: ServerRowActions,
     modifier: Modifier = Modifier
 ) {
-    val testResult = if (row.testDelayMillis == 0L) {
-        ""
-    } else {
-        stringResource(R.string.server_test_delay_value, row.testDelayMillis)
-    }
     val selectedStateDescription = if (isSelected) {
         stringResource(R.string.acc_selected_server)
     } else {
@@ -432,6 +429,7 @@ private fun ServerListItem(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = if (doubleColumnDisplay) 6.dp else 12.dp, vertical = 4.dp)
+            .tourSpot(TourSpot.Server)
             .semantics {
                 if (selectedStateDescription != null) {
                     stateDescription = selectedStateDescription
@@ -483,19 +481,7 @@ private fun ServerListItem(
                     maxLines = 1,
                     softWrap = false
                 )
-                if (testResult.isNotEmpty()) {
-                    Text(
-                        testResult,
-                        modifier = Modifier.padding(horizontal = 6.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = when {
-                            row.testDelayMillis < 0L -> colorPingRed
-                            isSelected -> scheme.onPrimaryContainer
-                            else -> colorPing
-                        },
-                        maxLines = 1
-                    )
-                }
+                if (row.testDelayMillis != 0L) DelayTag(row.testDelayMillis, Modifier.padding(horizontal = 6.dp))
             }
             Text(
                 row.statistics,
@@ -523,9 +509,11 @@ private fun ServerListItem(
                 if (doubleColumnDisplay) {
                     RowButton(R.drawable.ic_more_vert_24dp, R.string.acc_more) { actions.more(row.guid, row.profile) }
                 } else {
-                    RowButton(R.drawable.ic_share_24dp, R.string.title_configuration_share) { actions.share(row.guid, row.profile) }
-                    RowButton(R.drawable.ic_edit_24dp, R.string.acc_edit) { actions.edit(row.guid, row.profile) }
-                    RowButton(R.drawable.ic_delete_24dp, R.string.acc_delete) { actions.remove(row.guid, row.remarks) }
+                    Row(Modifier.tourSpot(TourSpot.Edit)) {
+                        RowButton(R.drawable.ic_share_24dp, R.string.title_configuration_share) { actions.share(row.guid, row.profile) }
+                        RowButton(R.drawable.ic_edit_24dp, R.string.acc_edit) { actions.edit(row.guid, row.profile) }
+                        RowButton(R.drawable.ic_delete_24dp, R.string.acc_delete) { actions.remove(row.guid, row.remarks) }
+                    }
                 }
             }
         }
@@ -572,7 +560,7 @@ private fun EmptyServerList(onImportClipboard: () -> Unit, contentPadding: Paddi
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center
         )
-        PixelButton(onClick = onImportClipboard, color = LocalPixelColors.current.mint) {
+        PixelButton(onClick = onImportClipboard, color = LocalPixelColors.current.mint, modifier = Modifier.tourSpot(TourSpot.Paste)) {
             Icon(painterResource(R.drawable.ic_copy), contentDescription = null, modifier = Modifier.size(24.dp))
             Text(stringResource(R.string.main_empty_paste))
         }

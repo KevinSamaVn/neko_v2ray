@@ -26,14 +26,17 @@ import java.util.Collections
 /**
  * Site icons of the subscriptions, keyed by host. Only the site's front page and its icon are asked
  * for, never the subscription link, whose path is a secret. An icon is kept for a week; a site
- * without one is asked again after a few hours.
+ * without one is asked again after some minutes, because it may just have been out of reach.
  */
 object FaviconStore {
-    private const val FOLDER = "favicons"
+    private const val FOLDER = "site-icons"
     private const val KEEP_MS = 7L * 24 * 60 * 60 * 1000
-    private const val RETRY_MS = 6L * 60 * 60 * 1000
-    private const val MAX_BYTES = 1024L * 1024
-    private const val TIMEOUT_MS = 8000
+    private const val RETRY_MS = 10L * 60 * 1000
+
+    // Picture hosts and site protection often turn away clients that do not look like a browser.
+    private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
+    private const val MAX_BYTES = 8L * 1024 * 1024
+    private const val TIMEOUT_MS = 10_000
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val gate = Semaphore(2)
@@ -69,7 +72,8 @@ object FaviconStore {
         val fetched = File(folder, "${file.name}.tmp")
         val icon = SiteIcons.sites(host).firstNotNullOfOrNull { site -> fetch(site, fetched) }
         if (icon != null) {
-            fetched.copyTo(file, overwrite = true)
+            // Decoded small: some sites use a picture of many megabytes.
+            file.outputStream().use { icon.compress(Bitmap.CompressFormat.PNG, 100, it) }
             publish(host, icon)
         } else if (file.length() == 0L) {
             file.writeBytes(ByteArray(0))
@@ -80,18 +84,20 @@ object FaviconStore {
 
     private fun fetch(site: String, target: File): Bitmap? {
         val page = download("https://$site/", target)?.let { target.readText() }.orEmpty()
-        return SiteIcons.candidates(site, page).firstNotNullOfOrNull { link -> download(link, target)?.let(::decode) }
+        return SiteIcons.candidates(site, page).firstNotNullOfOrNull { link -> download(link, target, "https://$site/")?.let(::decode) }
     }
 
-    private fun download(url: String, target: File): File? {
+    private fun download(url: String, target: File, page: String? = null): File? {
         val viaProxy = UrlContentRequest(
             url = url,
             timeout = TIMEOUT_MS,
+            userAgent = USER_AGENT,
+            requestHeaders = page?.let { """{"Referer":"$it"}""" },
             httpPort = SettingsManager.getHttpPort(),
             proxyUsername = SettingsManager.getSocksUsername(),
             proxyPassword = SettingsManager.getSocksPassword(),
         )
-        for (request in listOf(viaProxy, UrlContentRequest(url = url, timeout = TIMEOUT_MS))) {
+        for (request in listOf(viaProxy, viaProxy.copy(httpPort = 0, proxyUsername = null, proxyPassword = null))) {
             when (HttpUtil.downloadToFile(request, target, MAX_BYTES)) {
                 HttpUtil.DownloadResult.Success -> return target
                 HttpUtil.DownloadResult.NotFound -> return null

@@ -16,8 +16,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,7 +35,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.handler.SoundFx
@@ -41,7 +46,13 @@ import com.v2ray.ang.ui.mobile.compose.QRCodeDialog
 import com.v2ray.ang.ui.mobile.compose.SubscriptionUpdateDialog
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.MainStatus
+import com.v2ray.ang.ui.mobile.tour.LocalTour
+import com.v2ray.ang.ui.mobile.tour.TourOverlay
+import com.v2ray.ang.ui.mobile.tour.TourSpot
+import com.v2ray.ang.ui.mobile.tour.TourState
+import com.v2ray.ang.ui.mobile.tour.tourSpot
 import com.v2ray.ang.vm.MainViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -51,12 +62,15 @@ fun MainScreen(
     mainViewModel: MainViewModel,
     onAction: (MainAction) -> Unit,
     onNavigate: (MainDestination) -> Unit,
+    /** False while something else, such as a question at the first start, has the user's attention. */
+    canShowTour: Boolean = true,
 ) {
     val uiState by mainViewModel.uiState.collectAsStateWithLifecycle()
     val groups = uiState.groups
     val isLoading by mainViewModel.isLoading.collectAsStateWithLifecycle()
     val isRunning = uiState.isRunning
-    val displayText = mainViewModel.formatStatus(uiState.status)
+    val tested = (uiState.status as? MainStatus.ConnectionTest)?.result
+    val displayText = tested?.let(mainViewModel::formatTestOutcome) ?: mainViewModel.formatStatus(uiState.status)
     val selectedGuid = uiState.selectedGuid
     val doubleColumnDisplay = uiState.doubleColumnDisplay
     val confirmRemove = uiState.confirmRemove
@@ -74,6 +88,7 @@ fun MainScreen(
         mutableStateOf<ServerDeleteTarget?>(null)
     }
 
+    var showChangeAddress by rememberSaveable { mutableStateOf(false) }
     var shareTarget by remember { mutableStateOf<Triple<String, ProfileItem, Boolean>?>(null) }
     val removeServer: (String, String) -> Unit = { guid, profileName ->
         if (confirmRemove) {
@@ -95,6 +110,11 @@ fun MainScreen(
         if (!pagerState.isScrollInProgress && pagerState.settledPage != selectedIndex) {
             pagerState.scrollToPage(selectedIndex)
         }
+    }
+
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { mainViewModel.watchSpeed() }
     }
 
     val latestGroups by rememberUpdatedState(groups)
@@ -161,6 +181,30 @@ fun MainScreen(
         )
     }
 
+    if (showChangeAddress) {
+        ChangeAddressDialog(
+            onConfirm = { guids, address ->
+                showChangeAddress = false
+                onAction(MainAction.ChangeAddress(guids, address))
+            },
+            onDismiss = { showChangeAddress = false }
+        )
+    }
+
+    val tour = remember { TourState() }
+    val hasServers = groups.map { group -> key(group.id) { mainViewModel.serversForGroup(group.id).collectAsStateWithLifecycle().value.isNotEmpty() } }.any { it }
+    val isFree = canShowTour && groups.isNotEmpty() && !isLoading && !showSearch && !drawerState.isOpen &&
+        shareTarget == null && shareQRCodeBitmap == null && !showSubscriptionUpdateDialog && !showChangeAddress
+    LaunchedEffect(lifecycle, isFree, hasServers, isRunning, uiState.selectedGroupId, tour.isRunning) {
+        // In front and undisturbed for a moment, so that system questions and animations are over.
+        if (isFree && !tour.isRunning) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            delay(900)
+            tour.startIfDue()
+        }
+    }
+
+    CompositionLocalProvider(LocalTour provides tour) {
+    Box(Modifier.fillMaxSize()) {
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -168,7 +212,7 @@ fun MainScreen(
                 drawerState = drawerState,
                 onNavigate = { route ->
                     scope.launch { drawerState.close() }
-                    onNavigate(route)
+                    if (route == MainDestination.ChangeAddress) showChangeAddress = true else onNavigate(route)
                 }
             )
         }
@@ -188,6 +232,7 @@ fun MainScreen(
                     onSearchToggle = { show: Boolean -> showSearch = show },
                     onMenuClick = { scope.launch { drawerState.open() } },
                     onAction = onAction,
+                    onHelp = { tour.startAll() },
                     onMoreMenuAction = { action ->
                         when (action) {
                             MainMoreMenuAction.RestartService -> onAction(MainAction.RestartService)
@@ -227,6 +272,7 @@ fun MainScreen(
                                 groups = groups,
                                 selectedTabIndex = pagerState.currentPage.coerceIn(0, groups.lastIndex),
                                 mainViewModel = mainViewModel,
+                                modifier = Modifier.tourSpot(TourSpot.Tabs),
                                 onTabClick = { targetIndex ->
                                     scope.launch {
                                         pagerState.navigateToPageOptimized(
@@ -243,7 +289,7 @@ fun MainScreen(
                             // Keeps the last content while the panel folds away.
                             val last = remember { mutableStateOf(info) }
                             if (info != null) last.value = info
-                            last.value?.let { SubscriptionInfoPanel(it) }
+                            last.value?.let { SubscriptionInfoPanel(it, Modifier.tourSpot(TourSpot.Info)) }
                         }
 
                         HorizontalPager(
@@ -286,6 +332,8 @@ fun MainScreen(
                     // The panel already says "not connected"; use the line for what to do next.
                     displayText = if (uiState.status == MainStatus.Disconnected) stringResource(R.string.main_hint_connect) else displayText,
                     isRunning = isRunning,
+                    speed = uiState.speed,
+                    delayMillis = tested?.delayMillis,
                     onAction = onAction,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -293,5 +341,8 @@ fun MainScreen(
                 )
             }
         }
+    }
+        TourOverlay(tour, drawerState)
+    }
     }
 }

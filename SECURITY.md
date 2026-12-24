@@ -30,7 +30,7 @@ Mọi bản do dự án phát hành đều ký bằng cùng một khoá. SHA-256
 Kiểm tra bằng Android SDK:
 
 ```bash
-apksigner verify --print-certs NekoV2ray_1.0.2_arm64-v8a.apk
+apksigner verify --print-certs Android-Neko_v2ray_1.0.5_arm64-v8a.apk
 ```
 
 Nếu mã khác, APK đó không phải do dự án phát hành.

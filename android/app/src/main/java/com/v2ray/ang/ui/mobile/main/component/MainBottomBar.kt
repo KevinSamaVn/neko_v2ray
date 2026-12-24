@@ -1,6 +1,9 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -13,9 +16,17 @@ import androidx.compose.material3.IconButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.v2ray.ang.extension.toSpeedString
 import com.v2ray.ang.handler.SoundFx
+import com.v2ray.ang.ui.mobile.compose.DelayTag
+import com.v2ray.ang.ui.mobile.compose.NightInk
+import com.v2ray.ang.util.Speed
 import com.v2ray.ang.ui.mobile.compose.bouncy
 import com.v2ray.ang.ui.mobile.compose.sparks
 import com.v2ray.ang.ui.mobile.compose.spriteFrame
@@ -49,18 +60,22 @@ import com.v2ray.ang.ui.mobile.compose.PixelButton
 import com.v2ray.ang.ui.mobile.compose.PixelPanel
 import com.v2ray.ang.ui.mobile.compose.pixelBorder
 import com.v2ray.ang.ui.mobile.main.MainAction
+import com.v2ray.ang.ui.mobile.tour.TourSpot
+import com.v2ray.ang.ui.mobile.tour.tourSpot
 
 private val BAR_MAX_WIDTH = 480.dp
 
 /**
- * Connection panel at the bottom of the main screen, within reach of the thumb: what is going on, a
- * button to test the running server, and the large connect button. On wide screens it is capped at
+ * Connection panel at the bottom of the main screen, within reach of the thumb: what is going on, the
+ * speed while connected, a button to test the running server or else all of them, and the large connect button. On wide screens it is capped at
  * [BAR_MAX_WIDTH] and centered.
  */
 @Composable
 fun MainBottomBar(
     displayText: String,
     isRunning: Boolean,
+    speed: Speed,
+    delayMillis: Long?,
     onAction: (MainAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -104,23 +119,36 @@ fun MainBottomBar(
                         )
                     }
                 }
+                if (delayMillis != null) DelayTag(delayMillis)
                 SoundToggle()
+            }
+            AnimatedVisibility(visible = isRunning) {
+                Row(Modifier.tourSpot(TourSpot.Speed), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SpeedBox(R.drawable.ic_speed_down_24dp, R.string.main_download, speed.down, pixel.mint, Modifier.weight(1f))
+                    SpeedBox(R.drawable.ic_speed_up_24dp, R.string.main_upload, speed.up, pixel.sky, Modifier.weight(1f))
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PixelButton(
-                    onClick = { onAction(MainAction.TestCurrentServer) },
+                    onClick = { onAction(if (isRunning) MainAction.TestCurrentServer else MainAction.TestRealAllServers) },
                     color = pixel.sky,
-                    enabled = isRunning,
                     minHeight = 56.dp,
                     contentPadding = PaddingValues(horizontal = 6.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .tourSpot(TourSpot.Test)
                 ) {
                     Icon(
                         painterResource(R.drawable.ic_stopwatch_24dp),
                         contentDescription = null,
                         modifier = Modifier.size(24.dp)
                     )
-                    Text(stringResource(R.string.main_test), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        stringResource(R.string.main_test),
+                        modifier = Modifier.weight(1f, fill = false),
+                        textAlign = TextAlign.Center,
+                        maxLines = 2
+                    )
                 }
                 PixelButton(
                     onClick = { onAction(MainAction.ToggleService) },
@@ -128,7 +156,8 @@ fun MainBottomBar(
                     minHeight = 56.dp,
                     contentPadding = PaddingValues(horizontal = 6.dp),
                     modifier = Modifier
-                        .weight(1.5f)
+                        .weight(1.05f)
+                        .tourSpot(TourSpot.Connect)
                         .sparks(isRunning)
                 ) {
                     Icon(
@@ -148,6 +177,27 @@ fun MainBottomBar(
     }
 }
 
+/** What comes in or goes out through the VPN each second. */
+@Composable
+private fun SpeedBox(@DrawableRes icon: Int, @StringRes label: Int, bytesPerSecond: Long, color: Color, modifier: Modifier) {
+    val name = stringResource(label)
+    val value = bytesPerSecond.toSpeedString()
+    Row(
+        modifier = modifier
+            .background(NightInk)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .clearAndSetSemantics { contentDescription = "$name $value" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f), maxLines = 1)
+            Text(value, style = MaterialTheme.typography.titleSmall, color = color, maxLines = 1)
+        }
+    }
+}
+
 /** Switches the interface sounds on and off. */
 @Composable
 private fun SoundToggle() {
@@ -157,7 +207,7 @@ private fun SoundToggle() {
         pop.snapTo(0.7f)
         pop.animateTo(1f, bouncy())
     }
-    IconButton(onClick = { SoundFx.setEnabled(!on) }) {
+    IconButton(onClick = { SoundFx.setEnabled(!on) }, modifier = Modifier.tourSpot(TourSpot.Sound)) {
         Icon(
             painterResource(if (on) R.drawable.ic_sound_on_24dp else R.drawable.ic_sound_off_24dp),
             contentDescription = stringResource(if (on) R.string.sound_effects_on else R.string.sound_effects_off),

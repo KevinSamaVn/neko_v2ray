@@ -29,6 +29,7 @@ object SoundFx {
         Success(R.raw.sfx_success),
         Error(R.raw.sfx_error),
         Delete(R.raw.sfx_delete),
+        Talk(R.raw.sfx_talk),
     }
 
     /** The samples are already soft; this keeps them behind music and speech. */
@@ -36,6 +37,9 @@ object SoundFx {
 
     /** A tap that already made its own sound does not get the generic click as well. */
     private const val OWN_SOUND_MS = 120L
+
+    private const val TALK_GAP_MS = 56L
+    private val TALK_PITCHES = floatArrayOf(0.944f, 1f, 1.06f)
 
     private val _enabled = MutableStateFlow(true)
     val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
@@ -46,6 +50,7 @@ object SoundFx {
     private var pool: SoundPool? = null
     private val ids = HashMap<Sound, Int>()
     private var lastPlayedAt = 0L
+    private var lastTalkAt = 0L
 
     /** Loads the samples. Call from the main thread before the first screen is shown. */
     fun prepare(context: Context) {
@@ -78,6 +83,15 @@ object SoundFx {
         if (!_enabled.value || !inFront) return
         val id = ids[sound] ?: return
         pool?.play(id, VOLUME, VOLUME, 1, 0, 1f)
+    }
+
+    /** One pip of the guide's voice, at a slightly different pitch each time. Too quick ones are left out. */
+    fun talk() {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastTalkAt < TALK_GAP_MS || !_enabled.value || !inFront) return
+        lastTalkAt = now
+        val id = ids[Sound.Talk] ?: return
+        pool?.play(id, VOLUME, VOLUME, 0, 0, TALK_PITCHES.random())
     }
 
     /** Plays [sound] unless something else was heard within the last [quietMs]. */

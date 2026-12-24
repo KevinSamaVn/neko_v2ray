@@ -668,6 +668,15 @@ object CoreServiceManager {
                     }
                 }
 
+                AppConfig.MSG_QUERY_TRAFFIC -> {
+                    val service = serviceControl.getService()
+                    serviceScope.launch {
+                        val totals = trafficTotals()
+                        val answer = longArrayOf(SystemClock.elapsedRealtime(), totals.uplink, totals.downlink)
+                        MessageHelper.sendMsg2UI(service, AppConfig.MSG_TRAFFIC, answer)
+                    }
+                }
+
                 AppConfig.MSG_MEASURE_DELAY -> {
                     if (isOrderedBroadcast) resultCode = Activity.RESULT_OK
                     measureV2rayDelay(intent.getStringExtra("content").orEmpty())

@@ -22,6 +22,8 @@ import com.v2ray.ang.handler.FaviconStore
 import com.v2ray.ang.handler.SoundFx
 import com.v2ray.ang.util.HttpUtil
 import com.v2ray.ang.util.SiteIcons
+import com.v2ray.ang.util.Speed
+import com.v2ray.ang.util.SpeedMeter
 import com.v2ray.ang.dto.LocateTarget
 import com.v2ray.ang.dto.RealPingResult
 import com.v2ray.ang.dto.TestServiceMessage
@@ -130,6 +132,11 @@ class MainViewModel(
                 AppConfig.MSG_STATE_STOP_SUCCESS -> MainServiceEvent.StateStopSuccess
                 AppConfig.MSG_STATE_RECONNECTING -> MainServiceEvent.Reconnecting
                 AppConfig.MSG_STATE_RECONNECTED -> MainServiceEvent.Reconnected
+                AppConfig.MSG_TRAFFIC -> safeIntent
+                    .serializable<LongArray>("content")
+                    ?.takeIf { it.size == 3 }
+                    ?.let { MainServiceEvent.Traffic(it[0], it[1], it[2]) }
+
                 AppConfig.MSG_MEASURE_DELAY_RESULT -> safeIntent
                     .serializable<ConnectionTestResult>("content")
                     ?.let { MainServiceEvent.MeasureDelayResult(it, requestId) }
@@ -216,6 +223,7 @@ class MainViewModel(
     private var testResultFlushJob: Job? = null
     private val pendingTestResults = linkedMapOf<String, Long>()
 
+    private val speedMeter = SpeedMeter()
     private val testRequests = MainTestRequests()
     private var bulkTestJob: Job? = null
 
@@ -266,6 +274,11 @@ class MainViewModel(
 
             MainServiceEvent.Reconnected -> _uiState.update {
                 if (it.status == MainStatus.Reconnecting) it.copy(status = MainStatus.Connected) else it
+            }
+
+            is MainServiceEvent.Traffic -> {
+                val speed = speedMeter.update(event.timeMs, event.up, event.down)
+                if (speed != null && uiState.value.isRunning) _uiState.update { it.copy(speed = speed) }
             }
 
             is MainServiceEvent.MeasureDelayResult -> {
@@ -354,6 +367,13 @@ class MainViewModel(
         is MainStatus.ConnectionTest -> formatConnectionTestResult(status.result)
     }
 
+    /** For a screen that shows the time by itself: whether it worked, and the address seen outside. */
+    internal fun formatTestOutcome(result: ConnectionTestResult): String {
+        if (result.delayMillis < 0) return formatConnectionTestResult(result)
+        val address = listOfNotNull(result.country?.let { "($it)" }, result.ipAddress).joinToString(" ")
+        return listOf(getString(R.string.main_test_ok), address).filter { it.isNotEmpty() }.joinToString("\n")
+    }
+
     private fun formatConnectionTestResult(result: ConnectionTestResult): String {
         val status = if (result.delayMillis >= 0) {
             val delay = getString(R.string.server_test_delay_value, result.delayMillis)
@@ -438,6 +458,7 @@ class MainViewModel(
             is MainAction.ImportManually,
             MainAction.RestartService,
             MainAction.LocateSelectedServer,
+            is MainAction.ChangeAddress,
             is MainAction.EditServer -> {
                 // Handled by Activity via its onAction lambda
             }
@@ -552,7 +573,7 @@ class MainViewModel(
         val usage = cache.subscription.usageInfo
         val site = SiteIcons.hostOf(usage?.webPageUrl).ifEmpty { host }
         return SubscriptionSummary(
-            host = site,
+            host = host.ifEmpty { site },
             website = HttpUtil.toUnicodeHost(site),
             // The link itself holds the user's token, so only the site is opened when it names no page.
             websiteUrl = usage?.webPageUrl ?: site.takeIf { it.isNotEmpty() }?.let { "https://$it" },
@@ -562,6 +583,9 @@ class MainViewModel(
             hasUsage = usage != null && (usage.used > 0 || usage.total > 0 || usage.expire > 0),
         )
     }
+
+    private fun refreshIcons(groups: List<GroupMapItem>) =
+        FaviconStore.refresh(app, groups.mapNotNull { it.info?.host })
 
     private fun resolveSelectedGroup(groups: List<GroupMapItem>): String {
         val current = uiState.value.selectedGroupId
@@ -605,7 +629,7 @@ class MainViewModel(
                         info = summarize(it),
                     )
                 }
-                FaviconStore.refresh(app, groups.mapNotNull { it.info?.host })
+                refreshIcons(groups)
                 val selectedGroup = resolveSelectedGroup(groups)
                 val validIds = groups.mapTo(HashSet()) { it.id }
                 groupUiFlows.keys.removeAll { it !in validIds }
@@ -1044,6 +1068,15 @@ class MainViewModel(
         pendingTestResults.clear()
     }
 
+    /** Keeps the speed on the screen up to date for as long as the caller runs. */
+    suspend fun watchSpeed() {
+        speedMeter.reset()
+        while (true) {
+            if (uiState.value.isRunning) MessageHelper.sendMsg2Service(app, AppConfig.MSG_QUERY_TRAFFIC, "")
+            delay(SPEED_INTERVAL_MS)
+        }
+    }
+
     fun testCurrentServerRealPing() {
         if (!uiState.value.isRunning) return
         _uiState.update { it.copy(isTesting = true, status = MainStatus.Testing) }
@@ -1086,9 +1119,13 @@ class MainViewModel(
     // ---------- Running state ----------
     private fun updateRunningState(running: Boolean, clearTestingText: Boolean = true) {
         if (!running || clearTestingText) testRequests.invalidateCurrent()
+        if (!running) speedMeter.reset()
+        // Sites that could not be reached before may be reachable through the VPN.
+        if (running && !uiState.value.isRunning) refreshIcons(uiState.value.groups)
         _uiState.update { state ->
             state.copy(
                 isRunning = running,
+                speed = if (running) state.speed else Speed(),
                 isTesting = testRequests.isTesting,
                 status = if (!clearTestingText && state.isRunning == running) state.status
                 else if (running) MainStatus.Connected else MainStatus.Disconnected
@@ -1242,5 +1279,6 @@ class MainViewModel(
     private companion object {
         const val SEARCH_QUERY_KEY = "main_search_query"
         const val TEST_RESULT_FLUSH_INTERVAL_MS = 500L
+        const val SPEED_INTERVAL_MS = 1000L
     }
 }

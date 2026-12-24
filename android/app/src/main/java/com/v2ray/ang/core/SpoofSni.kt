@@ -20,6 +20,14 @@ object SpoofSni {
 
     const val METHOD_DECOY222 = "decoy222"
     private const val METHOD_LOW_TTL = "low-ttl"
+
+    /** Stored instead of a method when the user switched off what [isPreset] would switch on. */
+    const val METHOD_OFF = "off"
+
+    /** Servers with this address get a decoy without being asked: this very domain, with [PRESET_TTL]. */
+    const val PRESET_DOMAIN = "www.speedtest.net"
+    const val PRESET_TTL = 1
+
     private val TTL_RANGE = 1..255
     private val DOMAIN = Regex("^([a-z0-9_]([a-z0-9_-]*[a-z0-9_])?\\.)+[a-z]([a-z0-9-]*[a-z0-9])?$", RegexOption.IGNORE_CASE)
 
@@ -70,14 +78,26 @@ object SpoofSni {
         else -> null
     }
 
+    private fun hasPresetAddress(profile: ProfileItem) =
+        profile.server?.trim()?.removeSuffix(".").equals(PRESET_DOMAIN, ignoreCase = true)
+
+    /** Whether [profile] has no decoy of its own and gets the one for [PRESET_DOMAIN]. */
+    fun isPreset(profile: ProfileItem): Boolean =
+        profile.security == AppConfig.TLS && profile.spoof.isNullOrBlank() && profile.spoofMethod != METHOD_OFF &&
+            hasPresetAddress(profile) && findProblem(profile, PRESET_DOMAIN, PRESET_TTL) == null
+
     /** Checks a profile as the server editor is about to save it. */
     fun findProblem(profile: ProfileItem): Problem? {
         val spoof = profile.spoof.nullIfBlank() ?: return null
         if (profile.security != AppConfig.TLS) return null
+        return findProblem(profile, spoof, profile.spoofTtl)
+    }
+
+    private fun findProblem(profile: ProfileItem, spoof: String, ttl: Int?): Problem? {
         val serverName = profile.sni.nullIfBlank() ?: profile.host.nullIfBlank()?.takeIf(::isDomain) ?: profile.server
         return findProblem(
             spoof, serverName, profile.network, splitAlpn(profile.alpn),
-            profile.finalMask.nullIfBlank()?.let(JsonUtil::parseString), profile.spoofTtl
+            profile.finalMask.nullIfBlank()?.let(JsonUtil::parseString), ttl
         )
     }
 
@@ -85,16 +105,20 @@ object SpoofSni {
      * Adds the decoy to the TLS settings of [stream].
      *
      * The profile's own decoy domain wins. With [auto] on, a profile without one that connects to a
-     * domain other than its SNI uses that domain. A connection the decoy cannot run on is left as is.
+     * domain other than its SNI uses that domain; [PRESET_DOMAIN] does so with [auto] off too.
+     * A connection the decoy cannot run on is left as is.
      */
     fun apply(stream: StreamSettingsBean, profile: ProfileItem, auto: Boolean) {
         if (stream.security != AppConfig.TLS) return
         val tls = stream.tlsSettings ?: return
         val own = profile.spoof?.trim().nullIfBlank()
+        if (own == null && profile.spoofMethod == METHOD_OFF) return
+        val preset = own == null && hasPresetAddress(profile)
         val spoof = own
-            ?: profile.server?.trim()?.removeSuffix(".")?.lowercase()?.takeIf { auto && isDomain(it) }
+            ?: profile.server?.trim()?.removeSuffix(".")?.lowercase()?.takeIf { (auto || preset) && isDomain(it) }
             ?: return
-        val ttl = profile.spoofTtl.takeIf { own != null && methodUsesTtl(profile.spoofMethod ?: METHOD_DECOY222) }
+        val ttl = if (preset) PRESET_TTL
+        else profile.spoofTtl.takeIf { own != null && methodUsesTtl(profile.spoofMethod ?: METHOD_DECOY222) }
         val problem = findProblem(spoof, tls.serverName, stream.network, tls.alpn, stream.finalmask, ttl)
         if (problem != null) {
             if (own != null) LogUtil.w(AppConfig.TAG, "Spoof SNI is not applied to '${profile.remarks}': $problem")

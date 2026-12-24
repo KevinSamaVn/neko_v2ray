@@ -117,31 +117,7 @@ object CoreConfigManager {
 
         val json = JsonUtil.parseString(raw)?.takeIf { it.isJsonObject }?.asJsonObject ?: return result
 
-        // Inject or remove traffic statistics configuration based on user preference
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED, AppConfig.DEFAULT_SPEED_ENABLED) ||
-            MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_RECOVER, AppConfig.DEFAULT_AUTO_RECOVER)
-        ) {
-            if (!json.has("stats")) {
-                json.add("stats", JsonObject())
-            }
-            if (!json.has("policy")) {
-                val policyObj = JsonObject()
-                val systemObj = JsonObject()
-                systemObj.addProperty("statsOutboundUplink", true)
-                systemObj.addProperty("statsOutboundDownlink", true)
-                policyObj.add("system", systemObj)
-                json.add("policy", policyObj)
-            }
-        } else {
-            json.remove("stats")
-            // Keep user-defined policy levels, only strip the stats-related system block
-            json.get("policy")?.takeIf { it.isJsonObject }?.asJsonObject?.let { policy ->
-                policy.remove("system")
-                if (policy.entrySet().isEmpty()) {
-                    json.remove("policy")
-                }
-            }
-        }
+        countTraffic(json)
 
         if (!needTun()) {
             return JsonUtil.toJsonPretty(json)?.let { ConfigResult(true, configContext.guid, it) } ?: result
@@ -251,7 +227,6 @@ object CoreConfigManager {
         }
 
         applyObservability(v2rayConfig, balancerStrategies)
-        applySpeedDisabled(v2rayConfig)
         resolveOutboundDomainsToHosts(v2rayConfig)
         NetworkTuning.apply(v2rayConfig)
 
@@ -786,15 +761,15 @@ object CoreConfigManager {
         }
     }
 
-    /**
-     * Remove speed-test runtime sections when the feature is disabled.
-     */
-    private fun applySpeedDisabled(v2rayConfig: V2rayConfig) {
-        // The connection guard needs the counters too.
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_RECOVER, AppConfig.DEFAULT_AUTO_RECOVER)) return
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED, AppConfig.DEFAULT_SPEED_ENABLED) != true) {
-            v2rayConfig.stats = null
-            v2rayConfig.policy?.system = null
+    /** Has the core count the traffic, for the speed in the app and for the connection guard. */
+    internal fun countTraffic(json: JsonObject) {
+        fun JsonObject.child(name: String) = get(name)?.takeIf { it.isJsonObject }?.asJsonObject
+            ?: JsonObject().also { add(name, it) }
+
+        json.child("stats")
+        json.child("policy").child("system").apply {
+            addProperty("statsOutboundUplink", true)
+            addProperty("statsOutboundDownlink", true)
         }
     }
 

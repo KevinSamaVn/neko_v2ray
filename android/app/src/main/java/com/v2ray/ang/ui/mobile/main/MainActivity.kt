@@ -13,13 +13,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.lifecycleScope
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
+import com.v2ray.ang.extension.isComplexType
 import com.v2ray.ang.enums.PermissionType
 import com.v2ray.ang.extension.toast
+import com.v2ray.ang.handler.AddressChange
+import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SoundFx
@@ -54,6 +58,9 @@ import com.v2ray.ang.ui.mobile.server.ServerWireguardActivity
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import com.v2ray.ang.vm.MainViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 open class MainActivity : HelperBaseComponentActivity() {
 
@@ -143,7 +150,7 @@ open class MainActivity : HelperBaseComponentActivity() {
         onAction: (MainAction) -> Unit,
         onNavigate: (MainDestination) -> Unit
     ) {
-        MainScreen(mainViewModel, onAction, onNavigate)
+        MainScreen(mainViewModel, onAction, onNavigate, canShowTour = !askToRunInBackground)
     }
 
     private fun handleMainAction(action: MainAction) {
@@ -169,6 +176,7 @@ open class MainActivity : HelperBaseComponentActivity() {
             }
 
             is MainAction.SelectServer -> setSelectServer(action.guid)
+            is MainAction.ChangeAddress -> changeAddress(action.guids, action.address)
             is MainAction.EditServer -> editServer(action.guid, action.profile)
             else -> mainViewModel.onAction(action)
         }
@@ -189,7 +197,7 @@ open class MainActivity : HelperBaseComponentActivity() {
             MainDestination.BackupRestore -> Intent(this, BackupActivity::class.java)
             MainDestination.About -> Intent(this, AboutActivity::class.java)
             MainDestination.Hotspot -> Intent(this, HotspotActivity::class.java)
-            MainDestination.Website -> return
+            MainDestination.ChangeAddress, MainDestination.Website -> return
         }
         settingsActivityLauncher.launch(intent)
     }
@@ -287,6 +295,19 @@ open class MainActivity : HelperBaseComponentActivity() {
             putExtra("subscriptionId", mainViewModel.uiState.value.selectedGroupId)
         }
         profileEditorLauncher.launch(intent)
+    }
+
+    private fun changeAddress(guids: List<String>, address: String) {
+        lifecycleScope.launch {
+            val count = withContext(Dispatchers.IO) { AddressChange.save(guids, address) }
+            toast(getString(R.string.change_address_done, count, address))
+            mainViewModel.onAction(MainAction.RefreshGroups)
+            // A policy group or chain may use one of the changed servers without being picked itself.
+            val state = mainViewModel.uiState.value
+            val selected = state.selectedGuid ?: return@launch
+            val usesOthers = MmkvManager.decodeServerConfig(selected)?.configType?.isComplexType() == true
+            if (state.isRunning && (selected in guids || usesOthers)) LauncherManager.restartService(this@MainActivity)
+        }
     }
 
     private fun setSelectServer(guid: String) {

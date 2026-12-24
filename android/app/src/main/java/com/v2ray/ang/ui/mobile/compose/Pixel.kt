@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
@@ -49,10 +50,12 @@ import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.v2ray.ang.R
 import com.v2ray.ang.handler.SoundFx
 
 /** One "pixel" of the 8-bit look. Outlines, corner steps and shadows are multiples of it. */
@@ -323,5 +326,28 @@ fun PixelTag(text: String, color: Color, modifier: Modifier = Modifier, contentC
         modifier = modifier
             .background(color)
             .padding(horizontal = 6.dp, vertical = 1.dp)
+    )
+}
+
+/** Dark ground for what has to be readable over anything, a picture included. */
+val NightInk = Color(0xFF1D1230)
+
+/** Answer time of a server on a light tag: green, yellow when slow, red when very slow or without an answer. */
+@Composable
+fun DelayTag(delayMillis: Long, modifier: Modifier = Modifier) {
+    val (ground, ink) = when {
+        delayMillis !in 0..999 -> Color(0xFFFFE0E4) to Color(0xFFB3152F)
+        delayMillis >= 400 -> Color(0xFFFFF2C4) to Color(0xFF855000)
+        else -> Color(0xFFDDFBE9) to Color(0xFF0B6B43)
+    }
+    Text(
+        text = if (delayMillis < 0) stringResource(R.string.server_test_failed) else stringResource(R.string.server_test_delay_value, delayMillis),
+        style = MaterialTheme.typography.bodyMedium,
+        color = ink,
+        maxLines = 1,
+        softWrap = false,
+        modifier = modifier
+            .background(ground, RoundedCornerShape(5.dp))
+            .padding(horizontal = 7.dp, vertical = 1.dp)
     )
 }

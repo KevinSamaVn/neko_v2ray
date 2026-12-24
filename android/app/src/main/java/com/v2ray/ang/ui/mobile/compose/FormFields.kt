@@ -1,9 +1,13 @@
 package com.v2ray.ang.ui.mobile.compose
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.DropdownMenuItem
@@ -30,6 +34,22 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
+/** Name of a field. On the outline it lies over the page, so it brings its own white ground. */
+@Composable
+private fun FieldLabel(text: String, onOutline: Boolean) {
+    if (onOutline) {
+        Text(
+            text,
+            color = Color.Black,
+            modifier = Modifier
+                .background(Color.White, RoundedCornerShape(5.dp))
+                .padding(horizontal = 6.dp, vertical = 1.dp)
+        )
+    } else {
+        Text(text)
+    }
+}
+
 @Composable
 fun FormTextField(
     label: String,
@@ -43,6 +63,8 @@ fun FormTextField(
     isError: Boolean = false,
     supportingText: String? = null,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -51,7 +73,8 @@ fun FormTextField(
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
-            label = { Text(label) },
+            interactionSource = interaction,
+            label = { FieldLabel(label, focused || value.isNotEmpty()) },
             placeholder = placeholder?.let { { Text(it) } },
             isError = isError,
             supportingText = supportingText?.let { { Text(it) } },
@@ -88,6 +111,8 @@ fun FormDropdownField(
     placeholder: String? = null,
     supportingText: String? = null,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
     var expanded by rememberSaveable { mutableStateOf(false) }
     val menuScrollState = rememberScrollState()
     val focusManager = LocalFocusManager.current
@@ -122,7 +147,8 @@ fun FormDropdownField(
             },
             readOnly = !editable,
             enabled = enabled,
-            label = { Text(label) },
+            interactionSource = interaction,
+            label = { FieldLabel(label, focused || value.isNotEmpty()) },
             placeholder = { if (placeholder != null) Text(placeholder) },
             supportingText = supportingText?.let { { Text(it) } },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },

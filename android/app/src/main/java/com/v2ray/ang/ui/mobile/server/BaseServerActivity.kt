@@ -1,5 +1,9 @@
 package com.v2ray.ang.ui.mobile.server
 
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.LaunchedEffect
 import android.os.Bundle
 import android.view.WindowManager.LayoutParams
 import androidx.activity.viewModels
@@ -296,6 +300,10 @@ abstract class BaseServerActivity : BaseComponentActivity() {
         showAllowInsecure: Boolean = true,
         showEchConfigList: Boolean = true
     ) {
+        // Typing in an address that needs the decoy switches it on; opening a saved server changes nothing.
+        LaunchedEffect(state) {
+            snapshotFlow { state.isSpoofPreset }.distinctUntilChanged().drop(1).collect { if (it) state.enableSpoof() }
+        }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (showSecuritySelector) {
                 FormDropdownField(
@@ -398,7 +406,7 @@ abstract class BaseServerActivity : BaseComponentActivity() {
                     title = stringResource(R.string.spoof_title),
                     summary = stringResource(R.string.spoof_summary),
                     checked = state.spoofEnabled,
-                    onCheckedChange = { state.spoofEnabled = it }
+                    onCheckedChange = { if (it) state.enableSpoof() else state.spoofEnabled = false }
                 )
                 if (state.spoofEnabled) {
                     FormTextField(

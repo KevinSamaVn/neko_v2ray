@@ -8,6 +8,7 @@ import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.fmt.TrojanFmt
 import com.v2ray.ang.fmt.VlessFmt
 import com.v2ray.ang.util.JsonUtil
+import com.v2ray.ang.ui.mobile.server.ServerUiState
 import com.v2ray.ang.util.LogUtil
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -63,7 +64,7 @@ class SpoofSniTest {
     @Test
     fun configWithoutSpoofHasNoSpoofKeys() {
         val stream = stream()
-        assertNull(spoofOf(stream, profile()))
+        assertNull(spoofOf(stream, profile { server = "front.example.org" }))
         assertFalse(requireNotNull(JsonUtil.toJson(stream)).contains("spoof"))
     }
 
@@ -99,12 +100,53 @@ class SpoofSniTest {
 
     @Test
     fun autoUsesTheAddressOnlyWhenItIsAnotherDomain() {
-        assertNull(spoofOf(stream(), profile(), auto = false))
-        assertEquals("www.speedtest.net", spoofOf(stream(), profile(), auto = true))
+        val other = profile { server = "front.example.org" }
+        assertNull(spoofOf(stream(), other, auto = false))
+        assertEquals("front.example.org", spoofOf(stream(), other, auto = true))
         assertNull(spoofOf(stream(), profile { server = "real.example.com" }, auto = true))
         assertNull(spoofOf(stream(), profile { server = "104.16.1.1" }, auto = true))
         assertNull(spoofOf(stream(), profile { server = "2606:4700::1" }, auto = true))
         assertEquals("own.example.org", spoofOf(stream(), profile { spoof = "own.example.org" }, auto = true))
+    }
+
+    @Test
+    fun speedtestAddressGetsItsDecoyByItself() {
+        for (auto in listOf(false, true)) {
+            val stream = stream()
+            SpoofSni.apply(stream, profile { server = " WWW.speedtest.net" }, auto)
+            assertEquals("www.speedtest.net", stream.tlsSettings?.spoof)
+            assertEquals("decoy222", stream.tlsSettings?.spoofMethod)
+            assertEquals(1, stream.tlsSettings?.spoofTTL)
+            assertNull(spoofOf(stream(), profile { spoofMethod = SpoofSni.METHOD_OFF }, auto))
+        }
+        assertEquals("own.example.org", spoofOf(stream(), profile { spoof = "own.example.org" }))
+        assertTrue(SpoofSni.isPreset(profile()))
+        assertFalse(SpoofSni.isPreset(profile { spoofMethod = SpoofSni.METHOD_OFF }))
+        assertFalse(SpoofSni.isPreset(profile { sni = "www.speedtest.net" }))
+        assertFalse(SpoofSni.isPreset(profile { security = "" }))
+        assertFalse(SpoofSni.isPreset(profile { server = "speedtest.net" }))
+    }
+
+    @Test
+    fun editorShowsAndKeepsTheChoice() {
+        val opened = ServerUiState.from(profile())
+        assertTrue(opened.spoofEnabled)
+        assertEquals("www.speedtest.net", opened.spoof)
+        assertEquals("1", opened.spoofTtl)
+        assertEquals(1, opened.toProfileItem(profile()).spoofTtl)
+
+        opened.spoofEnabled = false
+        val off = opened.toProfileItem(profile())
+        assertNull(off.spoof)
+        assertEquals(SpoofSni.METHOD_OFF, off.spoofMethod)
+        assertFalse(ServerUiState.from(off).spoofEnabled)
+
+        val typed = ServerUiState.from(profile { server = "a.example.org" })
+        assertFalse(typed.isSpoofPreset)
+        typed.address = "www.speedtest.net"
+        assertTrue(typed.isSpoofPreset)
+        typed.enableSpoof()
+        assertEquals("www.speedtest.net" to "1", typed.spoof to typed.spoofTtl)
     }
 
     @Test

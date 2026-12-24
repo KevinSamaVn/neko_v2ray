@@ -6,6 +6,7 @@ import com.v2ray.ang.dto.GroupMapItem
 import com.v2ray.ang.dto.LocateTarget
 import com.v2ray.ang.dto.RealPingResult
 import com.v2ray.ang.dto.entities.ProfileItem
+import com.v2ray.ang.util.Speed
 import java.util.UUID
 
 /** Locale-neutral state formatted only when it reaches the main UI. */
@@ -28,6 +29,7 @@ data class MainUiState(
     val isRunning: Boolean = false,
     val isTesting: Boolean = false,
     val status: MainStatus = MainStatus.Disconnected,
+    val speed: Speed = Speed(),
     val searchQuery: String = "",
     val locateTarget: LocateTarget? = null,
     val confirmRemove: Boolean = false,
@@ -63,6 +65,7 @@ sealed interface MainAction {
     data class SelectServer(val guid: String) : MainAction
     data class RemoveServer(val guid: String) : MainAction
     data class EditServer(val guid: String, val profile: ProfileItem) : MainAction
+    data class ChangeAddress(val guids: List<String>, val address: String) : MainAction
     data class Search(val query: String) : MainAction
     data class ShareQRCode(val guid: String) : MainAction
     data class ShareClipboard(val guid: String) : MainAction
@@ -87,6 +90,7 @@ sealed class MainServiceEvent {
     data object StateStopSuccess : MainServiceEvent()
     data object Reconnecting : MainServiceEvent()
     data object Reconnected : MainServiceEvent()
+    data class Traffic(val timeMs: Long, val up: Long, val down: Long) : MainServiceEvent()
     data class MeasureDelayResult(val result: ConnectionTestResult, val requestId: String) : MainServiceEvent()
     data class MeasureDelayCancelled(val requestId: String) : MainServiceEvent()
     data class MeasureConfigSuccess(val result: RealPingResult, val requestId: String) : MainServiceEvent()

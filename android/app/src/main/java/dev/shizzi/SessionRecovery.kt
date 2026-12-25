@@ -93,9 +93,9 @@ class SessionRecovery {
 
     companion object {
 
-        val RESTART_DELAYS_MS = listOf(2_000L, 10_000L, 30_000L)
+        val RESTART_DELAYS_MS = listOf(2_000L, 5_000L, 10_000L, 30_000L, 60_000L, 60_000L)
 
-        const val RESTART_WINDOW_MS = 5 * 60_000L
+        const val RESTART_WINDOW_MS = 10 * 60_000L
 
         const val SHIZUKU_WAIT_MS = 10 * 60_000L
     }

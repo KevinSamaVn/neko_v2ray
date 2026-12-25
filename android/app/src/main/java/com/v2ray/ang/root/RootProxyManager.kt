@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Process
 import android.util.AtomicFile
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.BuildConfig
+import com.v2ray.ang.core.NetworkTuning
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.root.RootProxyManager.TABLE
@@ -49,9 +51,9 @@ object RootProxyManager {
         "::1/128", "fe80::/10", "fc00::/7", "ff00::/8"
     )
 
+    @Synchronized
     fun start(context: Context): Boolean {
-        teardown(context)
-        val script = buildTun2socksSetup(context) ?: return false
+        val script = buildTun2socksSetup(context) ?: return false.also { teardown(context) }
         val result = RootShell.runScript(context, "setup_rules.sh", script)
         if (!result.success) {
             LogUtil.e(AppConfig.TAG, "RootProxyManager: setup failed, rolling back:\n${result.output}")
@@ -67,10 +69,10 @@ object RootProxyManager {
      * and forwards tethered clients into it, WITHOUT capturing the device's own traffic
      * (that keeps flowing through the VpnService). Requires root.
      */
+    @Synchronized
     fun startClientSharing(context: Context): Boolean {
-        teardown(context)
         val script = buildTun2socksSetup(context, captureDeviceTraffic = false, forceLanShare = true)
-            ?: return false
+            ?: return false.also { teardown(context) }
         val result = RootShell.runScript(context, "setup_rules.sh", script)
         if (!result.success) {
             LogUtil.e(AppConfig.TAG, "RootProxyManager: client sharing setup failed:\n${result.output}")
@@ -82,13 +84,14 @@ object RootProxyManager {
     }
 
     /** Remove all rules and stop helper processes. Safe to call repeatedly. */
+    @Synchronized
     fun stop(context: Context) {
         teardown(context)
         LogUtil.i(AppConfig.TAG, "RootProxyManager: rules removed")
     }
 
     private fun teardown(context: Context) {
-        RootShell.runScript(context, "teardown_rules.sh", buildTeardown(context))
+        RootShell.runScript(context, "teardown_rules.sh", buildTeardown(runDir(context), Process.myPid()))
     }
 
     // --------------------------------------------------------------- TUN2SOCKS
@@ -114,54 +117,36 @@ object RootProxyManager {
         val socksUsername = SettingsManager.getSocksUsername()
         val socksPassword = SettingsManager.getSocksPassword()
         val port = SettingsManager.getSocksPort()
-        val runDir = File(context.filesDir, AppConfig.ROOT_RUNTIME_DIR)
+        val runDir = runDir(context)
         if (!runDir.isDirectory && !runDir.mkdirs()) {
             LogUtil.e(AppConfig.TAG, "RootProxyManager: failed to create runtime directory at ${runDir.absolutePath}")
             return null
         }
-        val pidFile = File(runDir, "tun2socks.pid").absolutePath
-        val logFile = File(runDir, "tun2socks.log").absolutePath
         val cfgFile = File(runDir, "tun2socks.yml")
-        val oomGuardPid = File(runDir, "oomguard.pid").absolutePath
         val ipv6 = MmkvManager.decodeSettingsBool(AppConfig.PREF_IPV6_ENABLED)
         val lanShare = forceLanShare || MmkvManager.decodeSettingsBool(AppConfig.PREF_ROOT_LAN_SHARING)
         val corePid = Process.myPid()
 
-        val config = buildHevConfig(socksUsername, socksPassword, port, ipv6, SettingsManager.getVpnMtu(), lanShare)
+        val config = buildHevConfig(
+            socksUsername, socksPassword, port, ipv6, SettingsManager.getVpnMtu(), lanShare, NetworkTuning.tunnelIdleTimeouts()
+        )
         if (!writeHevConfig(cfgFile, config)) {
             return null
         }
-        val cfgPath = cfgFile.absolutePath
 
         // Per-app proxy/bypass (mirrors what VpnService does via allowed/disallowed apps).
         val perAppEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_PER_APP_PROXY)
         val bypassApps = MmkvManager.decodeSettingsBool(AppConfig.PREF_BYPASS_APPS)
         val selectedUids = if (perAppEnabled) {
             val pkgs = MmkvManager.decodeSettingsStringSet(AppConfig.PREF_PER_APP_PROXY_SET)?.toList().orEmpty()
-            if (pkgs.isNotEmpty()) PackageUidResolver.packageNamesToUids(context, pkgs) else emptyList()
+            val uids = if (pkgs.isNotEmpty()) PackageUidResolver.packageNamesToUids(context, pkgs) else emptyList()
+            // The Shizuku hotspot sends its clients' traffic as the shell user, as in VPN mode.
+            if (bypassApps || uids.isEmpty()) uids - SHELL_UID else (uids + SHELL_UID).distinct()
         } else {
             emptyList()
         }
 
-        return buildString {
-            appendLine("set -e")
-            appendLine("BIN='${bin.absolutePath}'")
-            // Protect the core (this app process) from the Android low-memory killer.
-            // system_server keeps recomputing oom_score_adj for app processes, so a single
-            // write would be reverted — re-pin it from a small root loop instead.
-            appendLine("nohup sh -c 'while true; do echo ${AppConfig.ROOT_OOM_SCORE} > /proc/$corePid/oom_score_adj 2>/dev/null; sleep 5; done' >/dev/null 2>&1 &")
-            appendLine("echo \$! > '$oomGuardPid'")
-            // tun device node
-            appendLine("if [ ! -e /dev/net/tun ]; then mkdir -p /dev/net; mknod /dev/net/tun c 10 200; chmod 666 /dev/net/tun; fi")
-            // The HEV config is written separately by the app process. Never place credentials
-            // in this root shell script, even when YAML quoting would otherwise be valid.
-            appendLine("nohup \"\$BIN\" '$cfgPath' >'$logFile' 2>&1 &")
-            appendLine("T2S_PID=\$!")
-            appendLine("echo \$T2S_PID > '$pidFile'")
-            appendLine("echo ${AppConfig.ROOT_OOM_SCORE} > /proc/\$T2S_PID/oom_score_adj 2>/dev/null || true")
-            // wait for the interface hev creates to appear
-            appendLine("i=0; while [ \$i -lt 20 ]; do ip link show $TUN >/dev/null 2>&1 && break; sleep 0.3; i=\$((i+1)); done")
-            appendLine("ip link show $TUN >/dev/null 2>&1 || { echo 'tun device did not come up'; cat '$logFile' 2>/dev/null; exit 1; }")
+        val rules = buildString {
             // relax reverse-path filtering for the tun
             appendLine("echo 0 > /proc/sys/net/ipv4/conf/$TUN/rp_filter 2>/dev/null || true")
             appendLine("echo 0 > /proc/sys/net/ipv4/conf/all/rp_filter 2>/dev/null || true")
@@ -199,6 +184,89 @@ object RootProxyManager {
                 }
             }
         }
+        val guard = File(runDir, GUARD_SCRIPT)
+        val parts = buildParts(runDir, bin.absolutePath, cfgFile.absolutePath, rules)
+        try {
+            guard.writeText(parts + buildGuard(corePid, captureDeviceTraffic, lanShare))
+        } catch (e: Exception) {
+            LogUtil.e(AppConfig.TAG, "RootProxyManager: failed to write the guard", e)
+            return null
+        }
+        return parts + buildSetup(guard.absolutePath, corePid)
+    }
+
+    private fun runDir(context: Context) = File(context.filesDir, AppConfig.ROOT_RUNTIME_DIR)
+
+    /** The steps that setup, guard and teardown put together, as shell functions. Safe to repeat. */
+    internal fun buildParts(runDir: File, bin: String, config: String, rules: String): String = buildString {
+        append(buildClearing(runDir))
+        appendLine("start_hev() {")
+        appendLine("  stop_hev")
+        appendLine("  if [ ! -e /dev/net/tun ]; then mkdir -p /dev/net; mknod /dev/net/tun c 10 200; chmod 666 /dev/net/tun; fi")
+        // The HEV config is written separately by the app process. Never place credentials
+        // in this root shell script, even when YAML quoting would otherwise be valid.
+        appendLine("  nohup '$bin' '$config' >'$runDir/tun2socks.log' 2>&1 </dev/null &")
+        appendLine("  echo \$! > '$runDir/$HEV_PID'")
+        appendLine("  echo ${AppConfig.ROOT_OOM_SCORE} > /proc/\$!/oom_score_adj 2>/dev/null")
+        // wait for the interface hev creates to appear
+        appendLine("  i=0; while [ \$i -lt 30 ]; do [ -e /sys/class/net/$TUN ] && return 0; sleep 0.2; i=\$((i+1)); done")
+        appendLine("  echo 'tun device did not come up'; cat '$runDir/tun2socks.log' 2>/dev/null; return 1")
+        appendLine("}")
+        // Its own shell, so that the first failing command ends it. Do not call it in a condition:
+        // the shell would then go on after a failure.
+        appendLine("install_rules() (")
+        appendLine("set -e")
+        append(rules)
+        appendLine("exit 0")
+        appendLine(")")
+    }
+
+    private fun buildSetup(guard: String, corePid: Int): String = buildString {
+        append(buildTakedown())
+        appendLine("start_hev || exit 1")
+        appendLine("install_rules")
+        appendLine("[ \$? = 0 ] || { echo 'rules were refused'; exit 1; }")
+        appendLine("echo ${AppConfig.ROOT_OOM_SCORE} > /proc/$corePid/oom_score_adj 2>/dev/null")
+        // Its own process group, so that stopping it also stops what it is doing at that moment.
+        appendLine("S=; command -v setsid >/dev/null 2>&1 && S=setsid")
+        appendLine("nohup \$S sh '$guard' >/dev/null 2>&1 </dev/null &")
+        appendLine("exit 0")
+    }
+
+    /**
+     * Watches what the app cannot see: the root helper and the rules. Android and ROM tools kill the
+     * one and flush the other, which used to leave the phone without internet or without protection
+     * until the user reconnected. It also cleans up when the app itself is killed, and keeps the app
+     * off the list of processes to kill for memory, which system_server rewrites again and again.
+     *
+     * Most rounds only read files, without starting a process.
+     */
+    internal fun buildGuard(corePid: Int, captureDeviceTraffic: Boolean, lanShare: Boolean): String = buildString {
+        appendLine("echo \$\$ > \"\$RUN/$GUARD_PID\"")
+        // The start time tells the app from a later process with the same number.
+        appendLine("born() { ST=; IFS= read -r s 2>/dev/null < /proc/\$1/stat || return 1; set -- \${s##*) }; shift 19; ST=\$1; }")
+        appendLine("hev_runs() { P=; read -r P 2>/dev/null < \"\$RUN/$HEV_PID\"; [ -n \"\$P\" ] && [ -d \"/proc/\$P\" ] && [ -e /sys/class/net/$TUN ]; }")
+        appendLine("has() { case \"\$1\" in *\"\$2\"*) return 0;; esac; return 1; }")
+        appendLine("rules_hold() {")
+        appendLine("  has \"\$(ip rule show)\" 'lookup $TABLE' || return 1")
+        appendLine("  has \"\$(ip route show table $TABLE)\" $TUN || return 1")
+        if (captureDeviceTraffic) {
+            appendLine("  has \"\$(iptables -t mangle -S OUTPUT)\" $CHAIN || return 1")
+            appendLine("  has \"\$(iptables -t nat -S OUTPUT)\" ${AppConfig.ROOT_DNS_OUT_CHAIN} || return 1")
+        }
+        if (lanShare) appendLine("  has \"\$(iptables -S FORWARD)\" ${AppConfig.ROOT_FWD_CHAIN} || return 1")
+        appendLine("}")
+        appendLine("born $corePid; CORE=\$ST; n=0")
+        appendLine("while :; do")
+        appendLine("  sleep $GUARD_PAUSE_S; n=\$((n+1))")
+        // Without its file, or with that of a later one, this guard is no longer wanted.
+        appendLine("  G=; read -r G 2>/dev/null < \"\$RUN/$GUARD_PID\"; [ \"\$G\" = \"\$\$\" ] || exit 0")
+        appendLine("  born $corePid")
+        appendLine("  if [ -z \"\$ST\" ] || [ \"\$ST\" != \"\$CORE\" ]; then clear_rules; stop_hev; rm -f \"\$RUN/$GUARD_PID\"; exit 0; fi")
+        appendLine("  o=; read -r o 2>/dev/null < /proc/$corePid/oom_score_adj; [ \"\$o\" = ${AppConfig.ROOT_OOM_SCORE} ] || echo ${AppConfig.ROOT_OOM_SCORE} > /proc/$corePid/oom_score_adj 2>/dev/null")
+        appendLine("  if ! hev_runs; then start_hev && { clear_rules; install_rules; }")
+        appendLine("  elif [ \$((n % $GUARD_RULES_EVERY)) = 0 ] && ! rules_hold; then clear_rules; install_rules; fi")
+        appendLine("done")
     }
 
     /**
@@ -215,6 +283,7 @@ object RootProxyManager {
         ipv6: Boolean,
         mtu: Int,
         lanSharing: Boolean,
+        idleTimeoutsSeconds: Pair<Int, Int> = 300 to 60,
     ): String {
         val v4 = AppConfig.ROOT_TUN_ADDR_V4.substringBefore("/")
         val v6 = AppConfig.ROOT_TUN_ADDR_V6.substringBefore("/")
@@ -241,6 +310,11 @@ object RootProxyManager {
                 appendLine("  password: ${socksPassword.toSingleQuotedYamlScalar()}")
             }
             appendLine("  tcp-fastopen: true")
+            // Without this hev ends every connection that was silent for five minutes, among them
+            // the one that brings the notifications.
+            appendLine("misc:")
+            appendLine("  tcp-read-write-timeout: ${idleTimeoutsSeconds.first * 1000}")
+            appendLine("  udp-read-write-timeout: ${idleTimeoutsSeconds.second * 1000}")
         }
     }
 
@@ -511,12 +585,49 @@ object RootProxyManager {
 
     // ---------------------------------------------------------------- teardown
 
-    private fun buildTeardown(context: Context): String {
-        val runDir = File(context.filesDir, AppConfig.ROOT_RUNTIME_DIR)
-        val pidFile = File(runDir, "tun2socks.pid").absolutePath
-        val oomGuardPid = File(runDir, "oomguard.pid").absolutePath
-        val corePid = Process.myPid()
+    internal fun buildTeardown(runDir: File, corePid: Int): String = buildString {
+        append(buildClearing(runDir))
+        append(buildTakedown())
+        appendLine("echo 0 > /proc/$corePid/oom_score_adj 2>/dev/null")
+        appendLine("exit 0")
+    }
+
+    /** Ends whatever an earlier start left behind. */
+    private fun buildTakedown() = "stop_guard\nclear_rules\nstop_hev\n"
+
+    private fun buildClearing(runDir: File): String {
         return buildString {
+            appendLine("RUN='$runDir'")
+            // netd changes rules all the time. Without -w a command fails while netd holds the lock.
+            appendLine("iptables() { command iptables -w \"\$@\"; }")
+            appendLine("ip6tables() { command ip6tables -w \"\$@\"; }")
+            // Some root managers leave the shell in the control group of the app, and Android ends or
+            // freezes that group as a whole.
+            appendLine("for g in /acct /dev/cg2_bpf /sys/fs/cgroup /dev/memcg/apps; do [ -e \$g/cgroup.procs ] && echo \$\$ > \$g/cgroup.procs; done 2>/dev/null")
+            // Numbers of processes are used again, after a restart of the phone for one: look at the name first.
+            // `cat` in between: `tr` of Android 11 never ends when the process goes away while it reads
+            // the file itself, and `grep` there sees nothing after the first NUL.
+            appendLine("is() { [ -n \"\$1\" ] && case \"\$(cat /proc/\$1/cmdline 2>/dev/null | tr '\\0' ' ')\" in *\"\$2\"*) return 0;; esac; return 1; }")
+            appendLine("gone() { i=0; while [ \$i -lt 15 ]; do is \"\$1\" \"\$2\" || return 0; sleep 0.1; i=\$((i+1)); done; return 1; }")
+            appendLine("stop_guard() {")
+            appendLine("  P=\$(cat \"\$RUN/$GUARD_PID\" 2>/dev/null)")
+            appendLine("  if is \"\$P\" $GUARD_SCRIPT; then")
+            appendLine("    kill -TERM -\$P 2>/dev/null || kill -TERM \$P 2>/dev/null")
+            appendLine("    gone \$P $GUARD_SCRIPT || kill -KILL -\$P 2>/dev/null || kill -KILL \$P 2>/dev/null")
+            appendLine("  fi")
+            appendLine("  rm -f \"\$RUN/$GUARD_PID\"")
+            appendLine("}")
+            appendLine("stop_hev() {")
+            appendLine("  ip link set dev $TUN down 2>/dev/null")
+            appendLine("  P=\$(cat \"\$RUN/$HEV_PID\" 2>/dev/null)")
+            appendLine("  if is \"\$P\" ${AppConfig.ROOT_TUN2SOCKS_BIN}; then kill \$P 2>/dev/null; gone \$P ${AppConfig.ROOT_TUN2SOCKS_BIN} || kill -KILL \$P 2>/dev/null; fi")
+            appendLine("  rm -f \"\$RUN/$HEV_PID\"")
+            appendLine("  pkill -KILL -f '${BuildConfig.APPLICATION_ID}.*/${AppConfig.ROOT_TUN2SOCKS_BIN} ' 2>/dev/null")
+            appendLine("  i=0; while [ -e /sys/class/net/$TUN ] && [ \$i -lt 10 ]; do sleep 0.1; i=\$((i+1)); done")
+            appendLine("  [ -e /sys/class/net/$TUN ] && ip link delete $TUN 2>/dev/null")
+            appendLine("  return 0")
+            appendLine("}")
+            appendLine("clear_rules() {")
             // mangle (TUN2SOCKS), both families
             for (cmd in listOf("iptables", "ip6tables")) {
                 appendLine("$cmd -t mangle -D OUTPUT -j $CHAIN 2>/dev/null || true")
@@ -528,8 +639,10 @@ object RootProxyManager {
             appendLine("ip6tables -t filter -F ${AppConfig.ROOT_V6_CHAIN} 2>/dev/null || true")
             appendLine("ip6tables -t filter -X ${AppConfig.ROOT_V6_CHAIN} 2>/dev/null || true")
             // routing rule + table
-            appendLine("ip rule del fwmark $MARK table $TABLE priority $PRIORITY 2>/dev/null || true")
-            appendLine("ip -6 rule del fwmark $MARK table $TABLE priority $PRIORITY 2>/dev/null || true")
+            // the same rule can be there more than once
+            for (ip in listOf("ip", "ip -6")) {
+                appendLine("i=0; while [ \$i -lt 9 ] && $ip rule del fwmark $MARK table $TABLE priority $PRIORITY 2>/dev/null; do i=\$((i+1)); done")
+            }
             appendLine("ip route flush table $TABLE 2>/dev/null || true")
             appendLine("ip -6 route flush table $TABLE 2>/dev/null || true")
             // LAN / tethering sharing (always cleaned, harmless if it was never set up)
@@ -557,16 +670,16 @@ object RootProxyManager {
             for (pref in listOf(5000, 5010, 5020, 5025, 5026, 5027, 5030, 5040, 5050, 6000)) {
                 appendLine("ip rule del pref $pref 2>/dev/null || true")
             }
-            // tun device down + helper process
-            appendLine("ip link set dev $TUN down 2>/dev/null || true")
-            appendLine("[ -f '$pidFile' ] && kill \$(cat '$pidFile') 2>/dev/null || true")
-            appendLine("rm -f '$pidFile'")
-            // stop the OOM re-pin loop and restore the core process's LMK priority
-            appendLine("[ -f '$oomGuardPid' ] && kill \$(cat '$oomGuardPid') 2>/dev/null || true")
-            appendLine("rm -f '$oomGuardPid'")
-            appendLine("echo 0 > /proc/$corePid/oom_score_adj 2>/dev/null || true")
+            appendLine("}")
         }
     }
+
+    private const val GUARD_SCRIPT = "neko_guard.sh"
+    private const val GUARD_PID = "guard.pid"
+    private const val HEV_PID = "tun2socks.pid"
+    private const val GUARD_PAUSE_S = 10
+    private const val GUARD_RULES_EVERY = 3
+    private const val SHELL_UID = "2000"
 }
 
 internal fun String.toSingleQuotedYamlScalar(): String = "'${replace("'", "''")}'"

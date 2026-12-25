@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
@@ -24,14 +25,17 @@ import com.v2ray.ang.enums.PermissionType
 import com.v2ray.ang.extension.toast
 import com.v2ray.ang.handler.AddressChange
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.NekoAccount
 import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SoundFx
 import com.v2ray.ang.helper.BackgroundPermission
 import com.v2ray.ang.helper.QRCodeScanContract
 import com.v2ray.ang.ui.mobile.AboutActivity
+import com.v2ray.ang.ui.mobile.AccountActivity
 import com.v2ray.ang.ui.mobile.BackupActivity
 import com.v2ray.ang.ui.mobile.HotspotActivity
+import com.v2ray.ang.ui.mobile.LanShareActivity
 import com.v2ray.ang.ui.mobile.LogcatActivity
 import com.v2ray.ang.ui.mobile.PerAppProxyActivity
 import com.v2ray.ang.ui.mobile.RoutingSettingActivity
@@ -59,6 +63,8 @@ import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import com.v2ray.ang.vm.MainViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -113,6 +119,18 @@ open class MainActivity : HelperBaseComponentActivity() {
         checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
         if (savedInstanceState == null) askToRunInBackground = BackgroundPermission.shouldAsk(this)
         handleRefreshIntent(intent)
+        lifecycleScope.launch {
+            // Plans of the Neko account that came or went while this screen was open.
+            NekoAccount.revision.flowWithLifecycle(lifecycle).distinctUntilChanged().drop(1).collect {
+                mainViewModel.onAction(MainAction.RefreshGroups)
+                mainViewModel.refreshSelectedGuid()
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        NekoAccount.syncIfOld()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -188,6 +206,7 @@ open class MainActivity : HelperBaseComponentActivity() {
             return
         }
         val intent = when (destination) {
+            MainDestination.Account -> Intent(this, AccountActivity::class.java)
             MainDestination.Subscriptions -> Intent(this, SubSettingActivity::class.java)
             MainDestination.PerAppProxy -> Intent(this, PerAppProxyActivity::class.java)
             MainDestination.Routing -> Intent(this, RoutingSettingActivity::class.java)
@@ -196,6 +215,7 @@ open class MainActivity : HelperBaseComponentActivity() {
             MainDestination.Logcat -> Intent(this, LogcatActivity::class.java)
             MainDestination.BackupRestore -> Intent(this, BackupActivity::class.java)
             MainDestination.About -> Intent(this, AboutActivity::class.java)
+            MainDestination.LanShare -> Intent(this, LanShareActivity::class.java)
             MainDestination.Hotspot -> Intent(this, HotspotActivity::class.java)
             MainDestination.ChangeAddress, MainDestination.Website -> return
         }

@@ -40,12 +40,13 @@ const shot = name => { run(`powershell -NoProfile -File test/shot.ps1 ${name}.pn
   await page.waitForTimeout(1500);
   const task = run('schtasks /query /tn "Neko v2ray" /xml'); check('autostart', task.includes('-hidden') && task.includes('PT0S'));
   await page.waitForTimeout(300); shot('settings');
+  await page.locator('.settings .row button').nth(0).click(); await page.waitForSelector('dialog input[type=password]'); await page.waitForTimeout(200); shot('signin'); await page.locator('dialog .buttons button').first().click();
   // Together with the server that does not exist: it has to be left out, and the VPN has to stay usable.
-  await page.locator('.settings .row button').nth(1).click(); for (const i of [0, 1]) await page.locator('.check input').nth(i).check();
+  await page.locator('.settings .row button').nth(2).click(); for (const i of [0, 1]) await page.locator('.check input').nth(i).check();
   await page.click('dialog .buttons button:last-child'); await page.waitForFunction(() => !document.getElementById('dialog').open && S.status === 'on', null, { timeout: 40000 });
   await page.waitForTimeout(8000); check('two servers together', [1, 2, 3, 4].every(trace) && adapter() === 'Up');
   await page.click('#tabs button:nth-child(1)'); await page.waitForTimeout(300); shot('together');
-  await page.click('#tabs button:nth-child(2)'); await page.locator('.settings .row button').nth(1).click(); await page.click('dialog .buttons .pink');
+  await page.click('#tabs button:nth-child(2)'); await page.locator('.settings .row button').nth(2).click(); await page.click('dialog .buttons .pink');
   await page.waitForFunction(() => !document.getElementById('dialog').open && S.status === 'on', null, { timeout: 40000 }); check('alone again', trace());
   // The server in use keeps its address, the other one gets www.speedtest.net and with it a decoy.
   await page.click('#tabs button:nth-child(1)'); await page.click('[data-tour=address]'); await page.locator('.check', { hasText: 'Singapore' }).locator('input').check();

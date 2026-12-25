@@ -15,6 +15,10 @@ import (
 // every client shares, and cannot be zero: gonet rejects an expired deadline.
 const firstDatagramWait = 5 * time.Millisecond
 
+// usualDatagramSize holds what fits a 1500-byte link. Every flow keeps a buffer
+// for as long as it lives, and a phone browsing has hundreds of them.
+const usualDatagramSize = 2048
+
 // udpBinding is one client source address and port, its upstream socket, and
 // the peers it is talking to.
 type udpBinding struct {
@@ -60,8 +64,9 @@ func (b *udpBinding) sendFirst(flow *udpFlow, buffer []byte) error {
 
 // send copies the client's datagrams for one peer out the shared socket until
 // the flow has been idle in both directions for the idle timeout.
-func (b *udpBinding) send(flow *udpFlow, buffer []byte) {
+func (b *udpBinding) send(flow *udpFlow) {
 	defer b.drop(flow)
+	buffer := make([]byte, usualDatagramSize)
 
 	destination := net.UDPAddrFromAddrPort(flow.peer)
 	for {
@@ -74,6 +79,12 @@ func (b *udpBinding) send(flow *udpFlow, buffer []byte) {
 			return
 		}
 		read, err := flow.conn.Read(buffer)
+		if read == len(buffer) && read < maxDatagramSize {
+			// Longer than usual and cut off. It is lost, the next one fits.
+			buffer = make([]byte, maxDatagramSize)
+			flow.touch()
+			continue
+		}
 		if read > 0 {
 			flow.touch()
 			if _, writeErr := b.upstream.WriteTo(buffer[:read], destination); writeErr != nil {
@@ -92,9 +103,13 @@ func (b *udpBinding) send(flow *udpFlow, buffer []byte) {
 // receive delivers datagrams arriving on the shared socket to the client, from
 // whichever known peer sent them. Others are dropped.
 func (b *udpBinding) receive() {
-	buffer := make([]byte, maxDatagramSize)
+	buffer := make([]byte, usualDatagramSize)
 	for {
 		read, from, err := b.upstream.ReadFrom(buffer)
+		if err == nil && read == len(buffer) && read < maxDatagramSize {
+			buffer = make([]byte, maxDatagramSize)
+			continue
+		}
 		if err != nil {
 			b.mapper.mu.Lock()
 			b.mapper.retireLocked(b)

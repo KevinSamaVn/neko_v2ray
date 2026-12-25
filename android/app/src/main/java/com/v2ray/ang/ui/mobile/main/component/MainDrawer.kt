@@ -32,11 +32,15 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.R
+import com.v2ray.ang.handler.NekoAccount
 import com.v2ray.ang.ui.mobile.compose.AppDivider
 import com.v2ray.ang.ui.mobile.compose.LocalPixelColors
+import com.v2ray.ang.ui.mobile.compose.NekoAvatar
 import com.v2ray.ang.ui.mobile.compose.PixelPanel
 import com.v2ray.ang.ui.mobile.compose.bouncy
 import com.v2ray.ang.ui.mobile.compose.pixelBorder
@@ -45,10 +49,12 @@ import com.v2ray.ang.ui.mobile.tour.TourSpot
 import com.v2ray.ang.ui.mobile.tour.tourSpot
 
 enum class MainDestination(@DrawableRes val iconRes: Int, @StringRes val labelRes: Int) {
+    Account(R.drawable.ic_account_24dp, R.string.account_title),
     ChangeAddress(R.drawable.ic_link_24dp, R.string.change_address_title),
     Subscriptions(R.drawable.ic_subscriptions_24dp, R.string.title_sub_setting),
     PerAppProxy(R.drawable.ic_per_apps_24dp, R.string.per_app_proxy_settings),
     Routing(R.drawable.ic_routing_24dp, R.string.routing_settings_title),
+    LanShare(R.drawable.ic_share_24dp, R.string.lan_title),
     Hotspot(R.drawable.ic_wifi_24dp, R.string.hotspot_title),
     UserAssets(R.drawable.ic_file_24dp, R.string.title_user_asset_setting),
     Settings(R.drawable.ic_settings_24dp, R.string.title_settings),
@@ -59,10 +65,12 @@ enum class MainDestination(@DrawableRes val iconRes: Int, @StringRes val labelRe
 }
 
 internal val primaryDrawerItems = listOf(
+    MainDestination.Account,
     MainDestination.Subscriptions,
     MainDestination.ChangeAddress,
     MainDestination.PerAppProxy,
     MainDestination.Routing,
+    MainDestination.LanShare,
     MainDestination.Hotspot,
     MainDestination.UserAssets,
     MainDestination.Settings
@@ -81,6 +89,7 @@ fun MainDrawerContent(drawerState: DrawerState, onNavigate: (MainDestination) ->
 
     val pixel = LocalPixelColors.current
     val isOpen = drawerState.targetValue == DrawerValue.Open
+    val account by NekoAccount.state.collectAsStateWithLifecycle()
     val logo by animateFloatAsState(if (isOpen) 1f else 0f, bouncy(), label = "logo")
     ModalDrawerSheet(
         drawerState = drawerState,
@@ -164,7 +173,7 @@ fun MainDrawerContent(drawerState: DrawerState, onNavigate: (MainDestination) ->
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
+                        if (item == MainDestination.Account && account != null) NekoAvatar(account, 32.dp) else Box(
                             Modifier
                                 .size(32.dp)
                                 .background(if (index < primaryDrawerItems.size) pixel.gold else pixel.sky),
@@ -178,7 +187,9 @@ fun MainDrawerContent(drawerState: DrawerState, onNavigate: (MainDestination) ->
                             )
                         }
                         Text(
-                            text = stringResource(item.labelRes),
+                            text = account?.name.takeIf { item == MainDestination.Account } ?: stringResource(item.labelRes),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodyLarge,
                             modifier = Modifier.weight(1f)
                         )

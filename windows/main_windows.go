@@ -3,7 +3,9 @@ package main
 
 import (
 	_ "embed"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -100,6 +102,7 @@ func main() {
 
 	var tray tray
 	app := NewApp(filepath.Join(base, title), true, nil)
+	nap := &sleeper{view: view, hidden: app.setHidden}
 	app.emit = func(name string, data any) {
 		if s, ok := data.(state); ok {
 			tray.show(s)
@@ -108,7 +111,11 @@ func main() {
 		if err != nil {
 			return
 		}
-		view.Dispatch(func() { view.Eval("neko.event(" + quote(name) + "," + string(raw) + ")") })
+		key := name
+		if item, ok := data.(map[string]any); ok {
+			key += quote(fmt.Sprint(item["id"]))
+		}
+		nap.event(key, "neko.event("+quote(name)+","+string(raw)+")")
 	}
 	// Bound functions run on the window's thread, so the work happens elsewhere and answers later.
 	_ = view.Bind("nekoCall", func(id int, method, argument string) {
@@ -122,7 +129,7 @@ func main() {
 			if err != nil {
 				return
 			}
-			view.Dispatch(func() { view.Eval("neko.answer(" + string(raw) + ")") })
+			nap.answer("neko.answer(" + string(raw) + ")")
 		}()
 	})
 
@@ -137,6 +144,7 @@ func main() {
 	}
 	reveal := func() {
 		view.Dispatch(func() {
+			nap.wake()
 			showWindow.Call(window, swRestore)
 			setForeground.Call(window)
 		})
@@ -146,6 +154,7 @@ func main() {
 		switch {
 		case message == wmClose:
 			showWindow.Call(wnd, swHide)
+			nap.hide()
 			return 0
 		case message == wmEndSession && w != 0:
 			app.Disconnect()
@@ -155,6 +164,7 @@ func main() {
 	}), 1, 0)
 	if hidden {
 		showWindow.Call(window, swHide)
+		nap.hide()
 	}
 
 	go func() {
@@ -183,6 +193,7 @@ func main() {
 		lang = "en"
 	}
 	view.SetHtml(page(lang))
+	go app.keepInStep()
 	if app.data.Settings.AutoConnect && app.data.Selected != "" {
 		go app.Connect()
 	}
@@ -249,6 +260,35 @@ func pip() error {
 	const async, noDefault, memory = 0x1, 0x2, 0x4
 	playSound.Call(uintptr(unsafe.Pointer(&talk[0])), 0, async|noDefault|memory)
 	return nil
+}
+
+// seal protects text with the key of this Windows account, so that a copied file is of no use elsewhere.
+func seal(text string) (string, error) {
+	return protect([]byte(text), base64.StdEncoding.EncodeToString, func(in, out *windows.DataBlob) error {
+		return windows.CryptProtectData(in, nil, nil, 0, nil, windows.CRYPTPROTECT_UI_FORBIDDEN, out)
+	})
+}
+
+func unseal(text string) (string, error) {
+	raw, err := base64.StdEncoding.DecodeString(text)
+	if err != nil {
+		return "", err
+	}
+	return protect(raw, func(b []byte) string { return string(b) }, func(in, out *windows.DataBlob) error {
+		return windows.CryptUnprotectData(in, nil, nil, 0, nil, windows.CRYPTPROTECT_UI_FORBIDDEN, out)
+	})
+}
+
+func protect(data []byte, read func([]byte) string, change func(in, out *windows.DataBlob) error) (string, error) {
+	if len(data) == 0 {
+		return "", windows.ERROR_INVALID_DATA
+	}
+	var out windows.DataBlob
+	if err := change(&windows.DataBlob{Size: uint32(len(data)), Data: &data[0]}, &out); err != nil {
+		return "", err
+	}
+	defer windows.LocalFree(windows.Handle(unsafe.Pointer(out.Data)))
+	return read(unsafe.Slice(out.Data, out.Size)), nil
 }
 
 // tray is the icon in the notification area.

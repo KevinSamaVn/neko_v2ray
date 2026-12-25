@@ -76,15 +76,22 @@ func (m *udpMapper) forward(request *udp.ForwarderRequest) bool {
 	// Send the first datagram before accepting the flow, so an unroutable
 	// destination gets port unreachable (prompt happy-eyeballs fallback).
 	// Any other failure loses only that datagram, as on a lossy path.
-	buffer := make([]byte, maxDatagramSize)
-	if err := binding.sendFirst(flow, buffer); isUnroutable(err) {
+	buffer := datagramBuffers.Get().(*[]byte)
+	err = binding.sendFirst(flow, *buffer)
+	datagramBuffers.Put(buffer)
+	if isUnroutable(err) {
 		binding.drop(flow)
 		return false
 	}
 
-	go binding.send(flow, buffer)
+	go binding.send(flow)
 	return true
 }
+
+var datagramBuffers = sync.Pool{New: func() any {
+	buffer := make([]byte, maxDatagramSize)
+	return &buffer
+}}
 
 // bindingFor returns client's live binding, opening one if needed, and holds
 // m.mu on success. A binding pinned to a network other than the current one is

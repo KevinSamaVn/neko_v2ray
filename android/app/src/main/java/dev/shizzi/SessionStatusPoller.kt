@@ -3,7 +3,10 @@ package dev.shizzi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class SessionStatusPoller(
     private val scope: CoroutineScope,
@@ -18,7 +21,7 @@ class SessionStatusPoller(
 
         job = scope.launch {
             while (isConnected()) {
-                delay(POLL_INTERVAL_MS)
+                pause()
                 if (!isConnected()) return@launch
 
                 val outcome = runCatching { controller.status() }
@@ -27,13 +30,23 @@ class SessionStatusPoller(
         }
     }
 
+    private suspend fun pause() {
+        if (isWatched.value) return delay(WATCHED_MS)
+        // Opening the screen ends the long pause.
+        withTimeoutOrNull(UNWATCHED_MS) { isWatched.first { it } }
+    }
+
     fun stop() {
         job?.cancel()
         job = null
     }
 
-    private companion object {
+    companion object {
 
-        const val POLL_INTERVAL_MS = 1_000L
+        /** True while the hotspot screen is open. Nobody else needs numbers every second. */
+        val isWatched = MutableStateFlow(false)
+
+        internal const val WATCHED_MS = 1_000L
+        internal const val UNWATCHED_MS = 10_000L
     }
 }

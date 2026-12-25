@@ -24,11 +24,14 @@ object RootLanSharing {
      * short-circuits before touching root state.
      */
     fun startClientSharing(context: Context): Boolean {
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_ROOT_LAN_SHARING) && RootManager.cachedRoot()) {
+        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_ROOT_LAN_SHARING)) {
             if (lanShareJob != null) return false
 
             lanSharingStarted = true
-            lanShareJob = CoroutineScope(Dispatchers.IO).launch { RootProxyManager.startClientSharing(context) }
+            lanShareJob = CoroutineScope(Dispatchers.IO).launch {
+                // The service runs in a process of its own, which has not asked for root yet.
+                if (RootManager.isRootAvailable()) RootProxyManager.startClientSharing(context)
+            }
         }
 
         return true

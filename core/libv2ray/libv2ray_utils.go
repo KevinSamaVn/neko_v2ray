@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -317,3 +318,8 @@ func measureInstDelay(ctx context.Context, inst *core.Instance, url string) (int
 	}
 	return minDuration, nil
 }
+
+// ReleaseMemory gives memory that is no longer used back to the system. Go keeps it for a while, and
+// much is left over after the lists of domains were read or many connections ended. It costs some
+// milliseconds of CPU, so call it on occasions and not regularly.
+func ReleaseMemory() { debug.FreeOSMemory() }

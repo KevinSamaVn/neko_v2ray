@@ -2,6 +2,50 @@
 
 Các thay đổi đáng chú ý của Neko v2ray, bản mới nhất ở trên.
 
+## 1.0.7 - 2026-12-25
+
+### Android và Windows
+
+- **Đồng bộ gói**: gói mà bạn đã dán link vào app từ trước nay cũng được nhận là gói của tài khoản. Gói không dùng
+  được (hết hạn, bị khóa, hết dung lượng) hiện kèm lý do.
+- **Avatar** của tài khoản giống trên web, kể cả ảnh tự tải lên.
+- "Đo và giảm độ trễ" đổi tên thành **🐱 Neko Mux Auto**.
+- Dùng ít RAM và pin hơn khi chạy nền.
+
+### Android
+
+- **Chia sẻ mạng LAN** làm lại: một công tắc tự mở proxy, hiện sẵn địa chỉ, cổng, mã QR và cách cài trên từng loại máy.
+- **Hotspot**: đổi máy chủ hoặc đổi mạng không còn làm tắt chia sẻ, thiết bị khách nối lại ngay, tự khôi phục khi lỗi,
+  không ngủ khi có khách đang dùng.
+- **Chế độ Root**: kết nối chờ không còn bị cắt sau 5 phút, tự dựng lại khi hệ thống tắt tiến trình hoặc xóa quy tắc
+  mạng, tự dọn khi app bị tắt đột ngột nên máy không mất mạng.
+- **Màu động** (Android 12 trở lên) đổi màu app theo hình nền điện thoại, kể cả các nút và khung pixel.
+- Dịch lại phần Cài đặt và các mục còn tiếng Anh.
+
+### Windows
+
+- Giao diện ngủ khi app thu xuống khay hệ thống, VPN vẫn chạy.
+- **Chia sẻ mạng LAN** có nút chép địa chỉ, cổng và hướng dẫn.
+
+## 1.0.6 - 2026-12-24
+
+### Android và Windows
+
+- **Đăng nhập Neko** bằng tài khoản của you.nekovpn.org: app tự thêm mọi gói còn hạn của tài khoản. Không bắt buộc,
+  dán Link máy chủ như trước vẫn dùng được.
+- **Tự đồng bộ** khi mở app: gói mới tự thêm vào, gói hết hạn tự bỏ ra, đổi UUID trên web thì app tự lấy link mới.
+  Dung lượng và hạn dùng cũng được cập nhật. Máy chủ bạn tự thêm không bị đụng tới.
+- Hỗ trợ mã 2FA. App không lưu mật khẩu, phiên đăng nhập được mã hóa trong máy và không nằm trong bản sao lưu.
+- **Đăng xuất mọi máy** khi mất máy hoặc cho người khác mượn tài khoản.
+
+### Android
+
+- Mục **Tài khoản Neko** trong menu 3 gạch, nút **Đăng nhập Neko** khi chưa có máy chủ nào.
+
+### Windows
+
+- Mục **TÀI KHOẢN NEKO** trong Cài đặt, nút **Đăng nhập Neko** ở trang Máy chủ và khung Thêm.
+
 ## 1.0.5 - 2026-12-24
 
 ### Android

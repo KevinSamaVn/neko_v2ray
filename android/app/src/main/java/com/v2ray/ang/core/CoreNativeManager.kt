@@ -53,6 +53,15 @@ object CoreNativeManager {
     }
 
 
+    /** Gives memory the core no longer uses back to the system. */
+    fun releaseMemory() {
+        try {
+            Libv2ray.releaseMemory()
+        } catch (e: Exception) {
+            LogUtil.w(AppConfig.TAG, "Failed to release memory", e)
+        }
+    }
+
     /**
      * Get V2Ray core version.
      *

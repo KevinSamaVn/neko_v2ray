@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.annotation.RequiresApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -114,9 +115,36 @@ class SessionService : Service() {
         onStatus = { outcome ->
             internalState.update { current -> current.applyOutcome(outcome) }
             publishState()
-            if (internalState.value.status == UiStatus.READY) finishEndedSession()
+            keepAwakeForClients()
+            when (internalState.value.status) {
+                UiStatus.READY -> finishEndedSession()
+                UiStatus.ERROR -> recoverFailedSession(internalState.value.lastError)
+                else -> Unit
+            }
         },
     )
+
+    /** Sharing worked and then failed. Unless the VPN is really off, it is worth another try. */
+    private fun recoverFailedSession(problem: String) {
+        SessionLog.error("session failed while sharing: $problem")
+        if (SessionError.VPN_LOST in problem) return
+        recovery.onHelperLost(emptySet())
+    }
+
+    /**
+     * The traffic of the clients passes through an ordinary process. With the screen off the phone
+     * falls asleep between packets, which the clients notice as stutter and lost connections.
+     */
+    private val wakeLock by lazy {
+        getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "neko:hotspot")
+            .apply { setReferenceCounted(false) }
+    }
+
+    private fun keepAwakeForClients() {
+        val state = internalState.value
+        if (state.status == UiStatus.CONNECTED && state.clientCount > 0) wakeLock.acquire(WAKE_LOCK_MS) else wakeLock.release()
+    }
 
     /** The session stopped on its own, as a stop would; release it the same way. */
     private fun finishEndedSession() {
@@ -130,6 +158,7 @@ class SessionService : Service() {
 
     private fun stopSession() {
         val stopped = ++generation
+        wakeLock.release()
 
         val abandoned = startJob
         startJob = null
@@ -235,6 +264,7 @@ class SessionService : Service() {
         getSystemService(NotificationManager::class.java)
 
     override fun onDestroy() {
+        wakeLock.release()
         recovery.cancel()
         controller.onSessionLost = null
         controller.unbind()
@@ -245,6 +275,9 @@ class SessionService : Service() {
 
     companion object {
         private const val NOTIFICATION_ID = 41
+
+        /** Longer than the pause between two looks at the session, which renew it. */
+        private const val WAKE_LOCK_MS = 60_000L
         const val ACTION_STOP = "com.v2ray.ang.hotspot.STOP"
 
         private val sessionState = MutableStateFlow(SessionUiState())

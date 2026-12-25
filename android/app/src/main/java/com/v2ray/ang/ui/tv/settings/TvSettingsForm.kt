@@ -130,7 +130,7 @@ internal fun TvSettingsRows.TvSettingsForm(
         }
     }
 
-    val languageEntries = Language.languageEntries
+    val languageEntries = listOf(stringResource(R.string.language_auto)) + Language.languageEntries.drop(1)
     val languageValues = Language.languageValues
     val uiModeNightEntries = stringArrayResource(R.array.ui_mode_night).toList()
     val uiModeNightValues = stringArrayResource(R.array.ui_mode_night_value).toList()

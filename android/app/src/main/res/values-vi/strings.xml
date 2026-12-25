@@ -66,26 +66,26 @@
     <string name="server_lab_more_function">Truyền tải</string>
     <string name="server_lab_head_type">Kiểu ngụy trang (Type)</string>
     <string name="server_lab_mode_type">Chế độ gRPC</string>
-    <string name="server_lab_request_host">host</string>
-    <string name="server_lab_request_host_http">http host</string>
-    <string name="server_lab_request_host_ws">ws host</string>
-    <string name="server_lab_request_host_httpupgrade">httpupgrade host</string>
-    <string name="server_lab_request_host_xhttp">xhttp host</string>
-    <string name="server_lab_request_host_h2">h2 host</string>
-    <string name="server_lab_request_host_quic">QUIC security</string>
-    <string name="server_lab_request_host_grpc">gRPC Authority</string>
-    <string name="server_lab_request_host_masque">MASQUE host</string>
-    <string name="server_lab_path">path</string>
-    <string name="server_lab_path_ws">ws path</string>
-    <string name="server_lab_path_httpupgrade">httpupgrade path</string>
-    <string name="server_lab_path_xhttp">xhttp path</string>
-    <string name="server_lab_path_h2">h2 path</string>
-    <string name="server_lab_path_quic">QUIC key</string>
-    <string name="server_lab_path_kcp">kcp seed</string>
-    <string name="server_lab_path_grpc">gRPC serviceName</string>
-    <string name="server_lab_path_masque">MASQUE path</string>
+    <string name="server_lab_request_host">Tên máy chủ (host)</string>
+    <string name="server_lab_request_host_http">Tên máy chủ HTTP (host)</string>
+    <string name="server_lab_request_host_ws">Tên máy chủ WebSocket (host)</string>
+    <string name="server_lab_request_host_httpupgrade">Tên máy chủ HTTPUpgrade (host)</string>
+    <string name="server_lab_request_host_xhttp">Tên máy chủ XHTTP (host)</string>
+    <string name="server_lab_request_host_h2">Tên máy chủ H2 (host)</string>
+    <string name="server_lab_request_host_quic">Mã hóa QUIC (security)</string>
+    <string name="server_lab_request_host_grpc">Tên máy chủ gRPC (authority)</string>
+    <string name="server_lab_request_host_masque">Tên máy chủ MASQUE (host)</string>
+    <string name="server_lab_path">Đường dẫn (path)</string>
+    <string name="server_lab_path_ws">Đường dẫn WebSocket (path)</string>
+    <string name="server_lab_path_httpupgrade">Đường dẫn HTTPUpgrade (path)</string>
+    <string name="server_lab_path_xhttp">Đường dẫn XHTTP (path)</string>
+    <string name="server_lab_path_h2">Đường dẫn H2 (path)</string>
+    <string name="server_lab_path_quic">Khóa QUIC (key)</string>
+    <string name="server_lab_path_kcp">Mã mKCP (seed)</string>
+    <string name="server_lab_path_grpc">Tên dịch vụ gRPC (serviceName)</string>
+    <string name="server_lab_path_masque">Đường dẫn MASQUE (path)</string>
     <string name="server_lab_stream_security" translatable="false">TLS</string>
-    <string name="server_lab_stream_fingerprint">Fingerprint</string>
+    <string name="server_lab_stream_fingerprint">Giả dạng trình duyệt (fingerprint)</string>
     <string name="server_lab_stream_alpn" translatable="false">ALPN</string>
     <string name="server_lab_allow_insecure">Bỏ qua xác minh chứng chỉ (allowInsecure)</string>
     <string name="server_lab_sni" translatable="false">SNI</string>
@@ -97,18 +97,18 @@
     <string name="server_lab_security4">Tên người dùng (Không bắt buộc)</string>
     <string name="server_lab_encryption">Mã hóa</string>
     <string name="server_lab_flow">Kiểm soát lưu lượng (flow)</string>
-    <string name="server_lab_public_key">PublicKey</string>
-    <string name="server_lab_preshared_key">PreSharedKey (không bắt buộc)</string>
-    <string name="server_lab_short_id">ShortId</string>
+    <string name="server_lab_public_key">Khóa công khai (PublicKey)</string>
+    <string name="server_lab_preshared_key">Khóa chia sẻ trước (PreSharedKey, không bắt buộc)</string>
+    <string name="server_lab_short_id">Mã ngắn (ShortId)</string>
     <string name="server_lab_spider_x" translatable="false">SpiderX</string>
     <string name="server_lab_mldsa65_verify" translatable="false">mldsa65Verify</string>
-    <string name="server_lab_secret_key">SecretKey</string>
+    <string name="server_lab_secret_key">Khóa bí mật (SecretKey)</string>
     <string name="server_lab_reserved">Reserved (không bắt buộc, phân cách bằng dấu phẩy)</string>
     <string name="server_lab_local_address">Địa chỉ cục bộ (IPv4/IPv6 không bắt buộc, phân cách bằng dấu phẩy)</string>
     <string name="server_lab_local_address_hint">Nếu để trống, mặc định là %1$s. Địa chỉ IPv6 chỉ được dùng khi IPv6 được bật.</string>
     <string name="server_lab_masque_warp_settings">WARP</string>
-    <string name="server_lab_masque_warp_private_key">WARP PrivateKey</string>
-    <string name="server_lab_masque_warp_public_key">WARP PublicKey</string>
+    <string name="server_lab_masque_warp_private_key">Khóa riêng WARP (PrivateKey)</string>
+    <string name="server_lab_masque_warp_public_key">Khóa công khai WARP (PublicKey)</string>
     <string name="server_lab_local_mtu">MTU (không bắt buộc, mặc định 1420)</string>
     <string name="server_lab_remote_dns">remoteDNS (tùy chọn, các địa chỉ IPv4/IPv6 cách nhau bằng dấu phẩy)</string>
     <string name="server_lab_remote_dns_hint">Nếu để trống, mặc định là %1$s. Địa chỉ IPv6 chỉ được dùng khi IPv6 được bật.</string>
@@ -147,9 +147,9 @@
     <string name="server_lab_xdrive_extra">JSON thô của xdrive Extra, định dạng: { XDriveObject } (s3, template, xmux…)</string>
     <string name="server_lab_final_mask">JSON thô của finalMask, định dạng: { FinalMaskObject }</string>
     <string name="server_lab_ech_config_list" translatable="false">echConfigList</string>
-    <string name="server_lab_verify_peer_cert_by_name">Xác minh chứng chỉ ngang hàng theo tên</string>
+    <string name="server_lab_verify_peer_cert_by_name">Xác minh chứng chỉ máy chủ theo tên</string>
     <string name="server_lab_pinned_ca256">Dấu vân tay chứng chỉ (SHA-256)</string>
-    <string name="server_lab_browser_dialer">Bật Browser Dialer</string>
+    <string name="server_lab_browser_dialer">Kết nối bằng trình duyệt (Browser Dialer)</string>
     <string name="server_lab_browser_dialer_tip">Chỉ hỗ trợ đầu ra xhttp (packet-up) và ws; các cài đặt liên quan đến TLS có thể bị bỏ qua hoặc xung đột</string>
     <string name="toast_allow_insecure_deprecated">Nút hiện tại sử dụng kết nối không mã hóa. Hạ tầng trung gian mạng do các chính phủ độc tài kiểm soát có thể xem trực tiếp nội dung liên lạc của bạn.\nVì lý do bảo mật, không thể kết nối đến các nút như vậy bằng Xray core phiên bản 26.2.6 trở lên.\nNếu đây là nút do bạn tự dựng, hãy bật mã hóa an toàn như TLS hoặc ghim dấu vân tay chứng chỉ pinnedCA256.\nNếu đây là nút của nhà cung cấp dịch vụ, hãy liên hệ với họ để hoàn tất nâng cấp kỹ thuật. Nếu nhà cung cấp từ chối hợp tác, bạn nên chuyển sang nhà cung cấp coi trọng bảo mật người dùng hơn.\nĐể biết thêm thông tin, hãy truy cập https://github.com/2dust/v2rayN/discussions/9460</string>
     <string name="pinned_ca256_action_fetch">Lấy dấu vân tay chứng chỉ</string>
@@ -209,7 +209,7 @@
     <string name="title_pref_auto_remove_invalid_after_test">Tự động xóa cấu hình không hợp lệ sau khi kiểm tra</string>
     <string name="summary_pref_auto_remove_invalid_after_test">Cấu hình đã xóa không thể khôi phục.</string>
     <string name="title_pref_auto_sort_after_test">Tự động sắp xếp sau khi kiểm tra</string>
-    <string name="summary_pref_auto_sort_after_test">Kết quả kiểm tra có thể không chính xác;</string>
+    <string name="summary_pref_auto_sort_after_test">Máy chủ nhanh nhất lên đầu. Kết quả đo chỉ là tương đối.</string>
 
     <string name="title_mux_settings">Cài đặt Mux</string>
     <string name="title_pref_mux_enabled">Bật Mux</string>
@@ -226,10 +226,10 @@
     <string name="title_pref_speed_enabled">Hiển thị tốc độ mạng</string>
     <string name="summary_pref_speed_enabled">Hiển thị tốc độ hiện tại trong thông báo.\nBiểu tượng cho biết lưu lượng proxy hay trực tiếp đang chiếm ưu thế.</string>
 
-    <string name="title_pref_sniffing_enabled">Bật Sniffing</string>
-    <string name="summary_pref_sniffing_enabled">Phát hiện tên miền đích từ lưu lượng truy cập (bật theo mặc định).</string>
-    <string name="title_pref_route_only_enabled">Bật routeOnly</string>
-    <string name="summary_pref_route_only_enabled">Chỉ dùng tên miền phát hiện được để định tuyến và giữ địa chỉ đích ở dạng địa chỉ IP.</string>
+    <string name="title_pref_sniffing_enabled">Nhận diện tên miền (Sniffing)</string>
+    <string name="summary_pref_sniffing_enabled">Phát hiện tên miền đích từ lưu lượng truy cập.</string>
+    <string name="title_pref_route_only_enabled">Chỉ dùng tên miền để định tuyến (routeOnly)</string>
+    <string name="summary_pref_route_only_enabled">Tên miền nhận diện được chỉ dùng để định tuyến. Địa chỉ đích vẫn giữ là địa chỉ IP.</string>
 
     <string name="title_pref_local_dns_enabled">Bật DNS cục bộ</string>
     <string name="summary_pref_local_dns_enabled">DNS được xử lý bởi mô-đun DNS của Xray-core (khuyên dùng nếu cần định tuyến bỏ qua mạng LAN và địa chỉ ở Trung Quốc đại lục).</string>
@@ -246,26 +246,26 @@
     <string name="title_pref_remote_dns">DNS từ xa (UDP/TCP/HTTPS/QUIC) (không bắt buộc)</string>
     <string name="summary_pref_remote_dns" translatable="false">DNS</string>
 
-    <string name="title_pref_vpn_dns">VPN DNS (chỉ IPv4/IPv6)</string>
-    <string name="title_pref_vpn_bypass_lan">VPN có bỏ qua LAN không</string>
+    <string name="title_pref_vpn_dns">DNS của VPN (chỉ nhận địa chỉ IPv4/IPv6)</string>
+    <string name="title_pref_vpn_bypass_lan">Bỏ qua mạng LAN khi dùng VPN</string>
 
     <string name="title_pref_vpn_interface_address">Địa chỉ giao diện VPN</string>
 
-    <string name="title_pref_vpn_mtu">VPN MTU (mặc định 1500)</string>
+    <string name="title_pref_vpn_mtu">MTU của VPN (mặc định 1500)</string>
 
 
     <string name="title_pref_domestic_dns">DNS cho kết nối trực tiếp (không bắt buộc)</string>
     <string name="summary_pref_domestic_dns" translatable="false">DNS</string>
 
-    <string name="title_pref_dns_validate_region">Validate Region</string>
-    <string name="summary_pref_dns_validate_region">Check the region of local DNS results and fall back to remote DNS on mismatch.</string>
+    <string name="title_pref_dns_validate_region">Kiểm tra khu vực của DNS</string>
+    <string name="summary_pref_dns_validate_region">Kiểm tra kết quả từ DNS trực tiếp có đúng khu vực không. Nếu không khớp thì hỏi lại DNS từ xa.</string>
 
-    <string name="title_dns_parallel_query">DNS Parallel Query</string>
-    <string name="summary_dns_parallel_query">Query multiple DNS servers in parallel and use the fastest response.</string>
-    <string name="title_dns_serve_stale">DNS Serve Stale</string>
-    <string name="summary_dns_serve_stale">When enabled, reduces DNS lookup waits; expired results are still used while the latest result is fetched.</string>
+    <string name="title_dns_parallel_query">Truy vấn DNS song song</string>
+    <string name="summary_dns_parallel_query">Hỏi nhiều máy chủ DNS cùng lúc và dùng câu trả lời nhanh nhất.</string>
+    <string name="title_dns_serve_stale">Dùng tạm kết quả DNS cũ</string>
+    <string name="summary_dns_serve_stale">Giảm thời gian chờ DNS: kết quả đã hết hạn vẫn được dùng trong lúc app lấy kết quả mới.</string>
 
-    <string name="title_pref_dns_hosts">Ánh xạ máy chủ DNS (định dạng: domain:address,…)</string>
+    <string name="title_pref_dns_hosts">Gán sẵn địa chỉ cho tên miền (DNS hosts, dạng: tên miền:địa chỉ,…)</string>
     <string name="summary_pref_dns_hosts">domain:address,…</string>
 
     <string name="title_pref_delay_test_url">URL kiểm tra độ trễ thực</string>
@@ -282,11 +282,11 @@
     <string name="title_pref_socks_port">Cổng proxy cục bộ</string>
     <string name="title_pref_enable_local_proxy">Bật proxy cục bộ</string>
     <string name="summary_pref_enable_local_proxy">Khi tắt, proxy SOCKS sẽ không khả dụng nên việc cập nhật đăng ký và các thao tác tương tự không thể dùng proxy</string>
-    <string name="title_pref_socks_enable_udp" translatable="false">SOCKS5 UDP</string>
+    <string name="title_pref_socks_enable_udp" translatable="false">Bật UDP cho SOCKS5</string>
     <string name="summary_pref_socks_enable_udp">Xác thực SOCKS5 không hoàn toàn an toàn khi sử dụng UDP.</string>
     <string name="summary_pref_socks_port">Cổng proxy cục bộ</string>
-    <string name="title_pref_dynamic_socks_port">Bật cổng proxy cục bộ động</string>
-    <string name="summary_pref_dynamic_socks_port">Tạo một cổng proxy cục bộ ngẫu nhiên mỗi khi inbound được tạo</string>
+    <string name="title_pref_dynamic_socks_port">Cổng proxy cục bộ ngẫu nhiên</string>
+    <string name="summary_pref_dynamic_socks_port">Mỗi lần kết nối app dùng một cổng ngẫu nhiên.</string>
     <string name="title_pref_socks_username">Tên người dùng proxy cục bộ (Không bắt buộc)</string>
     <string name="summary_pref_socks_username">Tên người dùng</string>
     <string name="title_pref_socks_password">Mật khẩu proxy cục bộ (Không bắt buộc)</string>
@@ -295,12 +295,12 @@
     <string name="title_pref_local_dns_port">Cổng DNS cục bộ</string>
     <string name="summary_pref_local_dns_port">Cổng DNS cục bộ</string>
 
-    <string name="title_pref_confirm_remove">Xác nhận xóa tệp cấu hình</string>
-    <string name="summary_pref_confirm_remove">Yêu cầu xác nhận từ người dùng khi thực hiện xóa tệp cấu hình.</string>
+    <string name="title_pref_confirm_remove">Hỏi lại trước khi xóa cấu hình</string>
+    <string name="summary_pref_confirm_remove">Tránh xóa nhầm: app hỏi lại một lần nữa trước khi xóa.</string>
 
 
     <string name="title_pref_append_http_proxy">Thêm proxy HTTP vào VPN</string>
-    <string name="summary_pref_append_http_proxy">Proxy HTTP sẽ được trình duyệt hoặc một số ứng dụng hỗ trợ dùng trực tiếp mà không đi qua thiết bị NIC ảo (Android 10+)</string>
+    <string name="summary_pref_append_http_proxy">Trình duyệt và ứng dụng có hỗ trợ sẽ dùng thẳng proxy HTTP, không đi qua card mạng ảo (Android 10+).</string>
 
     <string name="title_pref_double_column_display">Bật hiển thị hai cột</string>
     <string name="summary_pref_double_column_display">Danh sách hồ sơ được hiển thị thành hai cột để màn hình chứa được nhiều nội dung hơn.</string>
@@ -332,27 +332,28 @@
     <string name="title_mode">Chế độ kết nối</string>
     <string name="title_mode_help">Nhấn vào đây nếu bạn cần trợ giúp!</string>
     <string name="title_language">Ngôn ngữ</string>
-    <string name="title_ui_settings">Cài đặt UI</string>
-    <string name="title_pref_ui_mode_night">Cài đặt chế độ UI</string>
-    <string name="title_pref_dynamic_color">Bật màu động</string>
-    <string name="summary_pref_dynamic_color">Chỉ hoạt động trên Android 12+</string>
+    <string name="language_auto">Theo ngôn ngữ điện thoại</string>
+    <string name="title_ui_settings">Giao diện</string>
+    <string name="title_pref_ui_mode_night">Giao diện sáng / tối</string>
+    <string name="title_pref_dynamic_color">Màu động theo hình nền điện thoại</string>
+    <string name="summary_pref_dynamic_color">App đổi màu theo bảng màu Android lấy từ hình nền điện thoại. Cần Android 12 trở lên.</string>
     <string name="title_pref_use_hev_tunnel">Dùng Hev TUN</string>
-    <string name="summary_pref_use_hev_tunnel">Khi bật, TUN sẽ dùng hev-socks5-tunnel; nếu không, TUN sẽ dùng xray-core.</string>
+    <string name="summary_pref_use_hev_tunnel">Bật: lưu lượng VPN do hev-socks5-tunnel xử lý, nhẹ máy hơn. Tắt: do Xray-core xử lý.</string>
     <string name="title_pref_hev_tunnel_loglevel">Mức nhật ký Hev TUN</string>
     <string name="title_pref_hev_tunnel_rw_timeout">Thời gian chờ đọc/ghi của Hev TUN (giây; mặc định TCP/UDP: 300/60)</string>
-    <string name="title_mode_settings">Cài đặt chế độ</string>
+    <string name="title_mode_settings">Chế độ hoạt động</string>
     <string name="title_root_mode_enabled">Bật chế độ Root (dành cho người dùng Root)</string>
     <string name="summary_root_mode_enabled">Dùng quyền Root cho proxy trong suốt cấp thấp. Chế độ Root xử lý trực tiếp lưu lượng mạng thay vì dùng dịch vụ VPN của Android. Khi chế độ này bật, chế độ thông thường, định tuyến theo ứng dụng và các cài đặt VPN liên quan sẽ không được áp dụng.</string>
     <string name="toast_root_required">Tính năng này yêu cầu quyền truy cập Root</string>
     <string name="title_root_lan_sharing">Chia sẻ VPN với thiết bị LAN / chia sẻ kết nối (dành cho người dùng Root)</string>
     <string name="summary_root_lan_sharing">Định tuyến lưu lượng từ thiết bị dùng điểm phát Wi-Fi và chia sẻ kết nối USB qua VPN.</string>
 
-    <string name="title_logcat" translatable="false">Logcat</string>
+    <string name="title_logcat" translatable="false">Nhật ký (Logcat)</string>
     <string name="logcat_copy">Sao chép</string>
     <string name="logcat_clear">Xoá</string>
     <string name="logcat_update">Cập nhật</string>
     <string name="logcat_share">Chia sẻ nhật ký</string>
-    <string name="title_service_restart">Khởi động lại dịch vụ lõi</string>
+    <string name="title_service_restart">Khởi động lại lõi</string>
     <string name="title_del_all_config">Xoá tất cả cấu hình</string>
     <string name="title_del_duplicate_config">Xoá cấu hình trùng lặp</string>
     <string name="title_del_invalid_config">Xoá cấu hình lỗi</string>
@@ -365,7 +366,7 @@
     <string name="sub_setting_url">URL gói đăng ký (không bắt buộc)</string>
     <string name="sub_setting_user_agent" translatable="false">User Agent</string>
     <string name="sub_setting_request_headers">Tiêu đề yêu cầu (định dạng JSON)</string>
-    <string name="sub_setting_filter">Bộ lọc biểu thức chính quy cho tên ghi chú</string>
+    <string name="sub_setting_filter">Lọc theo tên cấu hình (biểu thức chính quy)</string>
     <string name="sub_setting_enable">Bật cập nhật</string>
     <string name="sub_auto_update">Bật tự động cập nhật</string>
     <string name="sub_allow_insecure_url">Cho phép địa chỉ HTTP không an toàn</string>
@@ -418,16 +419,16 @@
     <string name="routing_settings_export_rulesets_to_clipboard">Xuất bộ quy tắc vào bảng tạm</string>
     <string name="routing_settings_locked">Đã khóa; giữ quy tắc này khi nhập cài đặt sẵn</string>
     <string name="routing_settings_enable_rule">Bật quy tắc</string>
-    <string name="routing_settings_domain" translatable="false">domain</string>
-    <string name="routing_settings_ip" translatable="false">ip</string>
-    <string name="routing_settings_process">process (tên gói — chỉ được hỗ trợ khi dùng Xray TUN, bật routeOnly và chạy Android 10+)</string>
+    <string name="routing_settings_domain" translatable="false">Tên miền (domain)</string>
+    <string name="routing_settings_ip" translatable="false">Địa chỉ IP (ip)</string>
+    <string name="routing_settings_process">Ứng dụng (process, tên gói – chỉ có tác dụng khi dùng Xray TUN, bật routeOnly và Android 10+)</string>
     <string name="routing_settings_process_select">Chọn tên gói</string>
-    <string name="routing_settings_port" translatable="false">port</string>
-    <string name="routing_settings_protocol" translatable="false">protocol</string>
+    <string name="routing_settings_port" translatable="false">Cổng (port)</string>
+    <string name="routing_settings_protocol" translatable="false">Giao thức (protocol)</string>
     <string name="routing_settings_protocol_tip" translatable="false">[http,tls,bittorrent]</string>
-    <string name="routing_settings_network" translatable="false">network</string>
+    <string name="routing_settings_network" translatable="false">Loại mạng (network)</string>
     <string name="routing_settings_outbound_tag_hint">proxy / direct / block / &lt;%1$s&gt;</string>
-    <string name="routing_settings_outbound_tag" translatable="false">outboundTag</string>
+    <string name="routing_settings_outbound_tag" translatable="false">Kết nối đi (outboundTag)</string>
 
     <string name="connection_test_pending">Kiểm tra kết nối</string>
     <string name="connection_test_testing">Đang kiểm tra kết nối mạng…</string>
@@ -449,13 +450,13 @@
     <string name="title_pref_fragment_interval">Khoảng phân mảnh (tối thiểu-tối đa)</string>
     <string name="title_pref_fragment_enabled">Bật phân mảnh</string>
     <string name="title_pref_fragment_maxsplit">Số lần chia nhỏ tối đa</string>
-    <string name="title_pref_hysteria_port_hopping_interval">Port Hopping Interval (seconds or min-max)</string>
+    <string name="title_pref_hysteria_port_hopping_interval">Khoảng thời gian nhảy cổng (giây, hoặc tối thiểu-tối đa)</string>
     <string name="title_observatory_settings">Cài đặt giám sát kết nối (Observatory)</string>
-    <string name="title_pref_observatory_least_ping_interval">Khoảng thời gian leastPing</string>
-    <string name="title_pref_observatory_least_load_interval">Khoảng thời gian leastLoad</string>
-    <string name="title_pref_observatory_least_load_method">Phương thức HTTP leastLoad</string>
-    <string name="title_pref_observatory_least_load_sampling">Lấy mẫu leastLoad</string>
-    <string name="title_pref_observatory_least_load_timeout">Thời gian chờ leastLoad</string>
+    <string name="title_pref_observatory_least_ping_interval">Chu kỳ đo của leastPing</string>
+    <string name="title_pref_observatory_least_load_interval">Chu kỳ đo của leastLoad</string>
+    <string name="title_pref_observatory_least_load_method">Phương thức HTTP của leastLoad</string>
+    <string name="title_pref_observatory_least_load_sampling">Số mẫu đo của leastLoad</string>
+    <string name="title_pref_observatory_least_load_timeout">Thời gian chờ của leastLoad</string>
     <string name="toast_invalid_observatory_duration">Khoảng thời gian không hợp lệ. Dùng giá trị như 3m hoặc 30s.</string>
     <string name="toast_invalid_observatory_sampling">Lấy mẫu không hợp lệ. Dùng một số dương.</string>
 
@@ -468,7 +469,7 @@
 
     <string name="title_policy_group_type">Loại nhóm chính sách</string>
     <string name="title_policy_group_subscription_id">Từ nhóm đăng ký</string>
-    <string name="title_policy_group_subscription_filter">Bộ lọc biểu thức chính quy cho tên ghi chú</string>
+    <string name="title_policy_group_subscription_filter">Lọc theo tên cấu hình (biểu thức chính quy)</string>
     <string name="title_policy_group_test_outbounds">Kiểm tra các kết nối đi (outbounds)</string>
     <string name="title_policy_group_fallback">Kết nối dự phòng (outbound, tùy chọn)</string>
 
@@ -568,7 +569,7 @@
     <string name="acc_invalid_field_value">Giá trị không hợp lệ</string>
     <string name="acc_add">Thêm cấu hình</string>
     <string name="acc_more">Tùy chọn khác</string>
-    <string name="acc_selected_server">Selected</string>
+    <string name="acc_selected_server">Đang chọn</string>
     <string name="acc_share_subscription">Chia sẻ liên kết đăng ký</string>
     <string name="acc_share_log">Chia sẻ nhật ký</string>
     <string name="acc_remove">Xóa thành viên khỏi chuỗi proxy</string>
@@ -688,12 +689,12 @@
     <string name="sound_effects_off">Âm thanh: đang tắt</string>
     <string name="title_pref_sound_effects">Hiệu ứng âm thanh</string>
     <string name="summary_pref_sound_effects">Âm thanh 8-bit khi chạm, vuốt. To nhỏ theo âm lượng đa phương tiện.</string>
-    <string name="title_pref_hijack_dns">Hijack DNS</string>
-    <string name="summary_pref_hijack_dns">Chuyển mọi truy vấn DNS sang DNS module của Xray để hỏi qua proxy, tránh rò rỉ DNS.</string>
+    <string name="title_pref_hijack_dns">Chặn và chuyển hướng DNS (Hijack DNS)</string>
+    <string name="summary_pref_hijack_dns">Mọi truy vấn DNS được chuyển vào mô-đun DNS của Xray để hỏi qua proxy, tránh rò rỉ DNS.</string>
     <string name="title_neko_website">nekovpn.org</string>
     <string name="sub_panel_data">Dung lượng</string>
     <string name="sub_panel_expiry">Hạn dùng</string>
-    <string name="sub_panel_website">Website</string>
+    <string name="sub_panel_website">Trang web</string>
     <string name="sub_panel_unknown">Không có thông tin</string>
     <string name="sub_panel_no_expiry">Không giới hạn</string>
     <string name="sub_panel_expired">Đã hết hạn</string>
@@ -768,8 +769,8 @@
 
     <!-- 1.0.2 -->
     <string name="title_network_settings">Tốc độ và ổn định</string>
-    <string name="title_tune">Đo và giảm độ trễ</string>
-    <string name="summary_tune">Đo máy chủ đang chọn rồi tự dùng cách mở kết nối nhanh hơn. Mất khoảng nửa phút.</string>
+    <string name="title_tune">🐱 Neko Mux Auto</string>
+    <string name="summary_tune">Đo máy chủ đang chọn khi có và không có Mux, rồi tự dùng cách nhanh hơn. Mất khoảng nửa phút.</string>
     <string name="tune_running">Đang đo…</string>
     <string name="tune_no_answer">không trả lời</string>
     <string name="tune_failed">Máy chủ không trả lời. Hãy kiểm tra mạng hoặc thử máy chủ khác.</string>
@@ -785,4 +786,67 @@
     <string name="title_pref_block_quic">Chặn QUIC (UDP 443)</string>
     <string name="summary_pref_block_quic">Nên thử khi YouTube, Facebook hoặc Chrome bị chậm. Khi đó ứng dụng sẽ chuyển sang TCP</string>
     <string name="connection_reconnecting">Đang khôi phục kết nối…</string>
+    <string name="account_title">Tài khoản Neko</string>
+    <string name="account_sign_in_neko">Đăng nhập Neko</string>
+    <string name="account_intro">Dùng tài khoản của you.nekovpn.org. App tự thêm và cập nhật mọi gói còn hạn, không lưu mật khẩu. Không đăng nhập vẫn dùng app được.</string>
+    <string name="account_user">Tài khoản hoặc email</string>
+    <string name="account_password">Mật khẩu</string>
+    <string name="account_otp">Mã 2FA 6 số</string>
+    <string name="account_show_password">Hiện mật khẩu</string>
+    <string name="account_sign_in">Đăng nhập</string>
+    <string name="account_sign_in_again">Đăng nhập lại</string>
+    <string name="account_forgot">Tạo tài khoản hoặc quên mật khẩu</string>
+    <string name="account_missing">Hãy nhập tài khoản và mật khẩu.</string>
+    <string name="account_unreachable">Không kết nối được tới you.nekovpn.org.</string>
+    <string name="account_busy">Neko chưa xem được các gói lúc này, app sẽ thử lại sau.</string>
+    <string name="account_not_all">Có gói chưa tải được máy chủ, app sẽ thử lại sau.</string>
+    <string name="account_ended">Phiên đăng nhập đã hết hạn, hãy đăng nhập lại.</string>
+    <string name="account_synced">Đồng bộ lúc %1$s</string>
+    <string name="account_sync">Đồng bộ ngay</string>
+    <string name="account_sync_done">Đã đồng bộ: thêm %1$d gói, bỏ %2$d gói.</string>
+    <string name="account_sync_same">Đã đồng bộ, không có thay đổi.</string>
+    <string name="account_signed_in">Đã đăng nhập. Tài khoản có %1$d gói còn hạn.</string>
+    <string name="account_plans">Gói của tài khoản</string>
+    <string name="account_no_plans">Tài khoản chưa có gói nào còn hạn.</string>
+    <string name="account_open_site">Mở you.nekovpn.org</string>
+    <string name="account_sign_out">Đăng xuất</string>
+    <string name="account_sign_out_all">Đăng xuất mọi máy</string>
+    <string name="account_sign_out_question">Các gói do tài khoản thêm vào sẽ bị xóa khỏi app. Máy chủ và gói đăng ký bạn tự thêm vẫn còn.</string>
+    <string name="account_unusable">Không dùng được</string>
+    <string name="account_why_disabled">đang bị tạm khóa, hãy nhắn Admin</string>
+    <string name="account_why_gone">không còn trên hệ thống</string>
+    <string name="account_why_empty">đơn hàng không ghi UUID, hãy nhắn Admin</string>
+    <string name="lan_title">Chia sẻ mạng LAN</string>
+    <string name="lan_on">Đang chia sẻ</string>
+    <string name="lan_opening">Đang mở proxy…</string>
+    <string name="lan_off">Chưa chia sẻ</string>
+    <string name="lan_intro">Thiết bị cùng Wi-Fi hoặc đang bắt điểm phát của máy này dùng chung VPN qua proxy. Không cần Root hay Shizuku.</string>
+    <string name="lan_opening_hint">Nếu chờ quá 15 giây: xem VPN đã kết nối chưa, hoặc đổi sang cổng khác ở dưới.</string>
+    <string name="lan_start">Bật chia sẻ</string>
+    <string name="lan_stop">Tắt chia sẻ</string>
+    <string name="lan_type_in">Nhập vào thiết bị kia</string>
+    <string name="lan_no_network">Máy này chưa vào Wi-Fi và cũng chưa phát điểm truy cập. Hãy bật một trong hai.</string>
+    <string name="lan_server">Máy chủ proxy</string>
+    <string name="lan_port">Cổng</string>
+    <string name="lan_user">Tên người dùng</string>
+    <string name="lan_password">Mật khẩu</string>
+    <string name="lan_copied">Đã sao chép</string>
+    <string name="lan_with_neko">Neko</string>
+    <string name="lan_with_android">Android</string>
+    <string name="lan_with_iphone">iPhone</string>
+    <string name="lan_with_windows">Windows</string>
+    <string name="lan_link_name">Neko chia sẻ</string>
+    <string name="lan_guide_neko">Máy kia có cài Neko v2ray: bấm +, chọn quét mã QR, quét mã này rồi kết nối. Cách này đưa mọi ứng dụng của máy kia qua VPN.</string>
+    <string name="lan_guide_android">1. Mở Cài đặt, vào Wi-Fi, chọn mạng đang dùng rồi bấm sửa.\n2. Mở phần nâng cao, mục Proxy chọn Thủ công.\n3. Tên máy chủ: %1$s\n4. Cổng: %2$d, rồi lưu.\nTrình duyệt và đa số ứng dụng sẽ đi qua VPN.</string>
+    <string name="lan_guide_iphone">1. Mở Cài đặt, vào Wi-Fi, bấm chữ i cạnh mạng đang dùng.\n2. Kéo xuống Định cấu hình proxy, chọn Thủ công.\n3. Máy chủ: %1$s\n4. Cổng: %2$d, rồi bấm Lưu.</string>
+    <string name="lan_guide_windows">1. Mở Settings, vào Network &amp; internet, chọn Proxy.\n2. Ở Use a proxy server bấm Set up.\n3. Địa chỉ: %1$s\n4. Port: %2$d, rồi bấm Save.</string>
+    <string name="lan_protect">Đặt mật khẩu</string>
+    <string name="lan_protect_hint">Nên bật khi dùng Wi-Fi lạ. App tự tạo mật khẩu. Proxy Wi-Fi của Android không nhập được mật khẩu, khi đó hãy dùng mã QR.</string>
+    <string name="lan_change_port">Đổi cổng</string>
+    <string name="lan_notes">Dùng xong nhớ xóa proxy ở thiết bị kia, nếu không nó sẽ mất mạng khi bạn tắt chia sẻ. Game và ứng dụng không hỗ trợ proxy cần cách quét mã QR, hoặc dùng Chia sẻ Hotspot.</string>
+    <string name="lan_way_wifi">Wi-Fi</string>
+    <string name="lan_way_hotspot">điểm phát</string>
+    <string name="lan_way_usb">USB</string>
+    <string name="lan_way_bluetooth">Bluetooth</string>
+    <string name="lan_way_other">mạng khác</string>
 </resources>

@@ -256,7 +256,9 @@ class CoreVpnService : VpnService(), ServiceControl {
         // Android Q (API 29) and above: Configure metering and HTTP proxy
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             builder.setMetered(false)
-            if (MmkvManager.decodeSettingsBool(AppConfig.PREF_APPEND_HTTP_PROXY)) {
+            // Android cannot give this proxy a password, so browsers would only be asked for one.
+            val isOpen = SettingsManager.getSocksUsername() == null || SettingsManager.getSocksPassword() == null
+            if (isOpen && MmkvManager.decodeSettingsBool(AppConfig.PREF_APPEND_HTTP_PROXY)) {
                 builder.setHttpProxy(ProxyInfo.buildDirectProxy(LOOPBACK, SettingsManager.getHttpPort()))
             }
         }
@@ -292,9 +294,8 @@ class CoreVpnService : VpnService(), ServiceControl {
         // Handle the VPN service's own package according to the mode
         if (bypassApps) apps.add(selfPackageName) else apps.remove(selfPackageName)
         // The hotspot's traffic leaves through Android's shell user, which must be able to use the VPN.
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_HOTSPOT_USED, false)) {
-            if (bypassApps) apps.remove(SHELL_PACKAGE) else apps.add(SHELL_PACKAGE)
-        }
+        // Always, because the hotspot may be turned on while the VPN is already running.
+        if (bypassApps) apps.remove(SHELL_PACKAGE) else apps.add(SHELL_PACKAGE)
 
         apps.forEach {
             try {

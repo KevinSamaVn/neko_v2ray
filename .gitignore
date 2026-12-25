@@ -76,6 +76,11 @@ Thumbs.db
 keystore.properties
 __pycache__/
 
+# iOS: written by XcodeGen and SwiftPM
+ios/*.xcodeproj/
+ios/build/
+.build/
+
 # Windows
 windows/dist/
 windows/*.syso

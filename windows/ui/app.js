@@ -110,7 +110,7 @@ function home() {
         h('button', { class: 'chip ' + (group === s.id ? '' : 'plain'), onclick: () => { play('select'); group = s.id; draw(); } }, s.name))),
       plan && usagePanel(plan),
       h('div', { class: 'list' }, servers.length ? servers.map(row) : S.servers.length ? h('p', { class: 'soft' }, t('Không tìm thấy máy chủ nào.')) :
-        h('div', { class: 'box empty' }, h('img', { src: LOGO, alt: '' }), h('p', { class: 'name' }, t('Chưa có máy chủ nào.')), button('Thêm máy chủ', add)))),
+        h('div', { class: 'box empty' }, h('img', { src: LOGO, alt: '' }), h('p', { class: 'name' }, t('Chưa có máy chủ nào.')), button('Đăng nhập Neko', signIn), button('Thêm máy chủ', add, 'sky')))),
     h('aside', { class: 'box panel' },
       h('div', { class: 'box cat ' + (S.status === 'on' ? 'live' : '') }, h('img', { src: LOGO, alt: '' })),
       h('div', { class: 'status ' + (S.status === 'on' ? 'good' : S.status === 'recovering' ? 'bad' : '') }, t({ off: 'CHƯA KẾT NỐI', connecting: 'ĐANG KẾT NỐI…', on: 'ĐÃ KẾT NỐI', recovering: 'ĐANG KHÔI PHỤC…', stopping: 'ĐANG NGẮT…' }[S.status])),
@@ -224,8 +224,81 @@ function add() {
     try { await call('add', field.value); play('success'); close(); } catch (error) { play('error'); problem.textContent = explain(error); }
     ok.disabled = false;
   });
-  open(h('h2', {}, t('Thêm máy chủ')), h('p', { class: 'soft' }, t('Dán link máy chủ hoặc link đăng ký'), '. ', t('Hỗ trợ vless, vmess, trojan, ss và link đăng ký https.')), field, problem, h('div', { class: 'buttons' }, cancel(), ok));
+  open(h('h2', {}, t('Thêm máy chủ')), h('p', { class: 'soft' }, t('Dán link máy chủ hoặc link đăng ký'), '. ', t('Hỗ trợ vless, vmess, trojan, ss và link đăng ký https.')), field, problem, h('div', { class: 'buttons' }, !S.account && button('Đăng nhập Neko', signIn, 'sky'), cancel(), ok));
   field.focus();
+}
+/** The customer account of you.nekovpn.org. The password goes to the portal once and is not kept. */
+function signIn() {
+  const input = (name, props) => { const field = h('input', { type: 'text', placeholder: ' ', spellcheck: 'false', ...props }); return [field, h('label', { class: 'field' }, field, h('span', { class: 'line' }, t(name)))]; };
+  const [user, userBox] = input('Tài khoản hoặc email', { autocomplete: 'username', value: S.account?.user || '' }), [password, passwordBox] = input('Mật khẩu', { type: 'password', autocomplete: 'current-password' });
+  const [otp, otpBox] = input('Mã 2FA 6 số', { inputmode: 'numeric', maxlength: 6, autocomplete: 'one-time-code' }); otpBox.hidden = true;
+  const problem = h('p', { class: 'bad' });
+  const ok = button('Đăng nhập', async () => {
+    if (!user.value.trim() || !password.value) { problem.textContent = t('Hãy nhập tài khoản và mật khẩu.'); return (user.value.trim() ? password : user).focus(); }
+    ok.disabled = true; problem.textContent = t('Đang đăng nhập…');
+    try {
+      const r = await call('signIn', { username: user.value.trim(), password: password.value, otp: otpBox.hidden ? '' : otp.value.trim() });
+      if (r.otp) { problem.textContent = otpBox.hidden ? '' : r.message; otpBox.hidden = false; otp.value = ''; otp.focus(); }
+      else { play('success'); close(); toast(r.plans ? t('Đã đăng nhập. Tài khoản có %s gói còn hạn.', r.plans) : t('Đã đăng nhập. Tài khoản chưa có gói nào còn hạn.')); }
+    } catch (error) {
+      play('error');
+      // Signed in, but the plans could not be fetched yet: the app tries again by itself.
+      if (S.account && !S.account.ended) { close(); toast(explain(error)); } else problem.textContent = explain(error);
+    }
+    ok.disabled = false;
+  });
+  open(h('form', { class: 'form', onsubmit: e => { e.preventDefault(); if (!ok.disabled) ok.click(); } }, h('h2', {}, t('Đăng nhập Neko')), h('p', { class: 'soft' }, t('Dùng tài khoản của you.nekovpn.org. App tự thêm mọi gói còn hạn và không lưu mật khẩu.')),
+    userBox, passwordBox, otpBox, problem, h('button', { hidden: '', type: 'submit' }),
+    h('button', { class: 'accent link', type: 'button', onclick: () => attempt('portal') }, t('Tạo tài khoản hoặc quên mật khẩu')), h('div', { class: 'buttons' }, cancel(), ok)));
+  (user.value ? password : user).focus();
+}
+function signOut() {
+  const problem = h('p', { class: 'bad' });
+  const leave = (text, how, kind) => button(text, async () => { problem.textContent = t('Đang đăng xuất…'); try { await call('signOut', how); play('delete'); close(); } catch (error) { play('error'); problem.textContent = explain(error); } }, kind);
+  open(h('h2', {}, t('Đăng xuất tài khoản này?')), h('p', { class: 'soft' }, t('Các gói do tài khoản thêm vào sẽ bị xoá khỏi app. Máy chủ và gói đăng ký bạn tự thêm vẫn còn.')), problem,
+    leave('Đăng xuất máy này', 'here', 'pink'), leave('Đăng xuất mọi máy', 'all', 'pink'), cancel());
+}
+async function sync() {
+  measuring++; draw();
+  const r = await attempt('sync'); measuring--; draw();
+  if (r) { play('success'); toast(r[0].added || r[0].gone ? t('Đã đồng bộ: thêm %s gói, bỏ %s gói.', r[0].added, r[0].gone) : t('Đã đồng bộ, không có thay đổi.')); }
+}
+/** The pixel cat the website draws for an account, from the same code: the same seed gives the same cat. */
+const CAT = ['.k.........k.', 'kFk.......kFk', 'kPFk.....kFPk', 'kFFFkkkkkFFFk', 'kFFFFFFFFFFFk', 'kFFFFFFFFFFFk', 'kFEEFFFFFEEFk', 'kFEwFFFFFEwFk', 'kbbFFFnFFFbbk', 'kFFFmFmFmFFFk', '.kFFFmFmFFFk.', '..kkkkkkkkk..'];
+const FUR = [['#f5a35b', '#c8702e'], ['#9aa3b5', '#6b7385'], ['#fff6ea', '#e0cdb4'], ['#3a3346', '#211c2a'], ['#f2d7a6', '#c9a66d'], ['#c98a5a', '#8f5a36'], ['#b9c8ff', '#8091d6'], ['#ffb3cf', '#d97aa0'], ['#e8e0d0', '#ff9a4d']];
+const EYES = ['#2e8a4a', '#2a7fd4', '#d48a12', '#8a4fd0', '#d0405f'], BEHIND = ['#ffe6a8', '#cdeeff', '#ffd6e6', '#d9f5c9', '#e6dcff', '#ffe0cc'];
+function cat(seed) {
+  let x = 2166136261; for (const c of seed) x = Math.imul(x ^ c.charCodeAt(0), 16777619) >>> 0;
+  const pick = n => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return Math.floor(x / 4294967296 * n); };
+  const fur = FUR[pick(9)], eye = EYES[pick(5)], behind = BEHIND[pick(6)], pattern = pick(4), wears = pick(4), black = fur[0] === '#3a3346', g = CAT.map(r => [...r]);
+  const put = (c, ...cells) => cells.forEach(([row, column]) => g[row][column] = c);
+  if (pattern === 1) put('D', [4, 5], [4, 7], [5, 6], [4, 3], [4, 9]);
+  if (pattern === 2) for (let row = 4; row < 9; row++) for (let c = 1; c < 5; c++) if (g[row][c] === 'F') g[row][c] = 'D';
+  if (pattern === 3) put('w', [8, 5], [8, 7], [9, 5], [9, 7], [10, 6]);
+  if (wears === 1) { put('A', [1, 5], [1, 7], [2, 5], [2, 7]); put('B', [2, 6]); }
+  if (wears === 2) put('G', [1, 6], [2, 6], [1, 7]);
+  if (wears === 3) put('Q', [1, 4], [1, 6], [1, 8], [2, 4], [2, 5], [2, 6], [2, 7], [2, 8]);
+  const colours = { k: '#2a1830', F: fur[0], D: fur[1], P: '#ff9cc2', E: black ? '#ffd44a' : eye, w: '#ffffff', b: '#ff9cc2', n: '#ff6f9a', m: black ? '#ffe6f0' : '#5a2030', A: '#ff6f9a', B: '#e0477f', G: '#5fc26a', Q: '#ffd44a' };
+  const canvas = h('canvas', { class: 'avatar', width: 15, height: 14 }), c = canvas.getContext('2d'); c.fillStyle = behind; c.fillRect(0, 0, 15, 14);
+  g.forEach((row, y) => row.forEach((cell, at) => { if (cell !== '.') { c.fillStyle = colours[cell]; c.fillRect(at + 1, y + 2, 1, 1); } }));
+  return canvas;
+}
+let face = { image: '', url: '' };
+function avatar(a) {
+  if (a.image && face.image !== a.image) { face = { image: a.image, url: '' }; call('avatar').then(url => { face.url = url; draw(); }).catch(() => {}); }
+  if (a.image && face.url) return h('img', { class: 'avatar', alt: '', src: face.url });
+  return a.seed ? cat(a.seed) : null;
+}
+const WHY = { expired: 'Hết hạn', disabled: 'đang bị tạm khóa, hãy nhắn Admin', gone: 'không còn trên hệ thống', empty: 'đơn hàng không ghi UUID, hãy nhắn Admin' };
+function account() {
+  const a = S.account;
+  if (!a) return h('div', { class: 'row' }, caption('Chưa đăng nhập', t('Đăng nhập để app tự thêm và cập nhật các gói của bạn. Không bắt buộc.')), button('Đăng nhập', signIn));
+  const when = new Date(a.synced), detail = a.ended ? t('Phiên đăng nhập đã hết hạn, hãy đăng nhập lại.') : a.message ? explain(a) : when.getFullYear() > 2000 ? t('Đồng bộ lúc %s', when.toLocaleString(lang)) : '';
+  const plans = S.subscriptions.filter(s => s.plan), unusable = a.unusable || [];
+  return h('div', {}, h('div', { class: 'who' }, avatar(a), h('div', {}, h('div', { class: 'line' }, a.name === a.user ? a.user : `${a.name} (${a.user})`), h('small', { class: a.ended || a.message ? 'bad' : 'note' }, detail))),
+    !a.ended && (plans.length ? plans.map(s => h('div', { class: 'plan' }, h('div', { class: 'line' }, s.name), h('small', { class: 'note' }, usage(s)))) : h('p', { class: 'soft' }, t('Tài khoản chưa có gói nào còn hạn.'))),
+    !a.ended && unusable.length > 0 && h('div', { class: 'plan' }, h('small', { class: 'note' }, t('Không dùng được')), unusable.map(p => h('small', { class: 'note', style: 'display:block' }, `${p.name}: ${t(WHY[p.why] || WHY.gone)}`))),
+    h('div', { class: 'buttons', style: 'margin-top:8px' }, a.ended ? button('Đăng nhập lại', signIn) : button('Đồng bộ', sync, 'sky', { disabled: measuring > 0 }), button('Đăng xuất', signOut, 'pink')));
 }
 function edit(s) {
   const fields = {}, copyOf = structuredClone(s); copyOf.options ||= {};
@@ -276,10 +349,16 @@ const setting = (key, name, detail) => toggle(name, detail, S.settings[key], v =
 const line = (name, detail, value, placeholder, change) => h('label', {}, caption(name, t(detail)),
   h('input', { type: 'text', value, placeholder, spellcheck: 'false', 'data-keep': name, style: 'margin-top:6px', onchange: e => change(e.target.value.trim()) }));
 
+const sharing = () => h('div', {},
+  h('p', { class: 'good' }, (S.lanAddress || '?') + ':10808'),
+  h('small', { class: 'note' }, t('Trên máy kia, vào cài đặt Wi-Fi, mục Proxy chọn Thủ công rồi nhập địa chỉ và cổng này. VPN ở máy này phải đang bật.')),
+  h('div', { class: 'buttons', style: 'margin-top:8px' }, button('Chép địa chỉ', () => copy(S.lanAddress), 'sky', { disabled: !S.lanAddress }), button('Chép cổng', () => copy('10808'), 'sky')));
+
 function settings() {
   return h('div', { class: 'settings' },
+    section('TÀI KHOẢN NEKO', account()),
     section('TỐC ĐỘ VÀ ỔN ĐỊNH',
-      h('div', { class: 'row' }, caption('Đo và giảm độ trễ', tuned || t('Đo máy chủ đang chọn rồi tự dùng cách mở kết nối nhanh hơn.')), button('Đo', tune, 'sky', { disabled: measuring > 0 })),
+      h('div', { class: 'row' }, caption('🐱 Neko Mux Auto', tuned || t('Đo máy chủ đang chọn khi có và không có Mux, rồi tự dùng cách nhanh hơn.')), button('Đo', tune, 'sky', { disabled: measuring > 0 })),
       h('div', { class: 'row', 'data-tour': 'together' }, caption('Gộp tốc độ', shared().length ? t('Đang gộp %s máy chủ.', shared().length) : t('Dùng nhiều máy chủ cùng lúc để tải nhanh hơn.')), button('Chọn', together, 'sky', { disabled: S.servers.length < 2 })),
       setting('autoRecover', 'Tự nối lại', 'Khi VPN báo đã kết nối nhưng không vào được mạng, app tự khôi phục mà không tắt VPN.'),
       setting('keepAlive', 'Giữ kết nối lâu dài', 'Giữ các kết nối đang chờ, ít bị ngắt khi nhắn tin và gọi điện.'),
@@ -289,17 +368,17 @@ function settings() {
       toggle('Mở cùng Windows', 'App tự mở ẩn ở khay hệ thống khi bạn đăng nhập.', S.autostart, v => attempt('autostart', v)),
       setting('autoConnect', 'Tự kết nối khi mở app', 'Dùng máy chủ đang chọn.')),
     S.subscriptions.length > 0 && section('GÓI ĐĂNG KÝ', ...S.subscriptions.map(s => h('div', {},
-      h('div', { class: 'line' }, s.name), h('small', { class: 'note' }, usage(s)),
+      h('div', { class: 'line' }, s.name), h('small', { class: 'note' }, [usage(s), s.plan && t('Từ tài khoản Neko')].filter(Boolean).join(' · ')),
       h('div', { class: 'buttons', style: 'margin-top:8px' }, button('Cập nhật', () => attempt('refresh', s.id, 'Đã cập nhật.'), 'sky'),
-        button('Xoá', () => open(h('h2', {}, t('Xoá gói này và các máy chủ của nó?')), h('p', { class: 'line' }, s.name), h('div', { class: 'buttons' }, cancel(),
+        !s.plan && button('Xoá', () => open(h('h2', {}, t('Xoá gói này và các máy chủ của nó?')), h('p', { class: 'line' }, s.name), h('div', { class: 'buttons' }, cancel(),
           button('Xoá', async () => { close(); if (await attempt('deleteSubscription', s.id)) play('delete'); }, 'pink'))), 'pink'))))),
     section('SPOOF SNI VÀ MẠNG',
       setting('autoSpoof', 'Tự động Spoof SNI', 'Server TLS kết nối tới tên miền khác với SNI sẽ dùng tên miền đó làm SNI mồi. Máy chủ có sẵn Spoof trong link luôn được dùng.'),
       setting('fragment', 'Phân mảnh (Fragment)', 'Cắt nhỏ gói mở đầu TLS. Nên thử khi nhà mạng chặn theo tên miền.'),
       line('DNS từ xa', 'Mọi truy vấn DNS đi qua máy chủ.', S.settings.remoteDNS, '1.1.1.1', v => save({ remoteDNS: v })),
       line('Ứng dụng không đi qua VPN', 'Tên tệp, cách nhau bằng dấu phẩy.', (S.settings.directApps || []).join(', '), 'zalo.exe, steam.exe', v => save({ directApps: v.split(',').map(n => n.trim()) })),
-      toggle('Chia sẻ cho máy khác', 'Mở proxy HTTP và SOCKS cho các máy cùng mạng. Không có mật khẩu, chỉ bật ở mạng bạn tin tưởng.', S.settings.lan, v => save({ lan: v })),
-      S.settings.lan && h('p', { class: 'good' }, (S.lanAddress || '?') + ':10808')),
+      toggle('Chia sẻ mạng LAN', 'Mở proxy HTTP và SOCKS cho các máy cùng mạng. Không có mật khẩu, chỉ bật ở mạng bạn tin tưởng.', S.settings.lan, v => save({ lan: v })),
+      S.settings.lan && sharing()),
     section('GIAO DIỆN',
       setting('sounds', 'Hiệu ứng âm thanh', 'Âm thanh 8-bit khi bấm và khi kết nối.'),
       h('div', {}, caption('Hình nền ứng dụng', t('Chọn ảnh trong máy hoặc dán link ảnh https.')),
@@ -357,5 +436,5 @@ function log() {
 }
 
 addEventListener('load', async () => { S = await call('state'); draw(); showPicture(await call('picture')); });
-addEventListener('focus', () => S && guideIfDue());
+addEventListener('focus', () => { if (S) { guideIfDue(); call('syncIfOld').catch(() => {}); } });
 addEventListener('pointerdown', () => S && setTimeout(guideIfDue));

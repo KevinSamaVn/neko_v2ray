@@ -318,6 +318,7 @@ fun MainScreen(
                                 },
                                 onRemoveServer = removeServer,
                                 onImportClipboard = { onAction(MainAction.ImportClipboard) },
+                                onSignIn = { onNavigate(MainDestination.Account) },
                                 contentPadding = PaddingValues(
                                     start = 0.dp,
                                     top = 4.dp,

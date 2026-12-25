@@ -70,8 +70,8 @@ private val TvDrawerExpandedWidth = 272.dp
 private const val TV_DRAWER_WIDTH_ANIMATION_DURATION_MILLIS = 100
 
 // A TV has no hotspot to share and often no browser.
-private val drawerItems = phoneDrawerItems - setOf(MainDestination.Hotspot, MainDestination.Website, MainDestination.ChangeAddress)
-private val primaryDrawerItems = phonePrimaryDrawerItems - setOf(MainDestination.Hotspot, MainDestination.ChangeAddress)
+private val drawerItems = phoneDrawerItems - setOf(MainDestination.Hotspot, MainDestination.LanShare, MainDestination.Website, MainDestination.ChangeAddress)
+private val primaryDrawerItems = phonePrimaryDrawerItems - setOf(MainDestination.Hotspot, MainDestination.LanShare, MainDestination.ChangeAddress)
 
 @Composable
 internal fun AppBrandTitle(

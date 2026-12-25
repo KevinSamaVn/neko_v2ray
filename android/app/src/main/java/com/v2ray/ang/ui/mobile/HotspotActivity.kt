@@ -58,6 +58,7 @@ import com.v2ray.ang.ui.mobile.compose.spriteFrame
 import com.v2ray.ang.util.Utils
 import dev.shizzi.SessionError
 import dev.shizzi.SessionService
+import dev.shizzi.SessionStatusPoller
 import dev.shizzi.SessionUiState
 import dev.shizzi.ShizukuGate
 import dev.shizzi.ShizukuState
@@ -76,9 +77,14 @@ class HotspotActivity : BaseComponentActivity() {
         lifecycleScope.launch {
             // The user goes back and forth between this screen and Shizuku while setting it up.
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                while (true) {
-                    shizuku = ShizukuGate.currentState()
-                    delay(1000)
+                SessionStatusPoller.isWatched.value = true
+                try {
+                    while (true) {
+                        shizuku = ShizukuGate.currentState()
+                        delay(1000)
+                    }
+                } finally {
+                    SessionStatusPoller.isWatched.value = false
                 }
             }
         }
@@ -105,7 +111,6 @@ class HotspotActivity : BaseComponentActivity() {
         if (SessionService.isSessionUp || SessionService.isSessionBusy || SessionService.isSessionRecovering) {
             SessionService.stop(this)
         } else {
-            MmkvManager.encodeSettings(AppConfig.PREF_HOTSPOT_USED, true)
             SessionService.start(this)
         }
     }

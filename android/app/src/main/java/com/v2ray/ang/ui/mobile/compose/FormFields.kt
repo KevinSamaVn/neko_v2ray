@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.DropdownMenuItem
@@ -27,11 +28,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
 /** Name of a field. On the outline it lies over the page, so it brings its own white ground. */
@@ -62,6 +68,11 @@ fun FormTextField(
     maxLines: Int = 5,
     isError: Boolean = false,
     supportingText: String? = null,
+    singleLine: Boolean = false,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    contentType: ContentType? = null,
+    imeAction: ImeAction = ImeAction.Unspecified,
+    onDone: (() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -78,10 +89,12 @@ fun FormTextField(
             placeholder = placeholder?.let { { Text(it) } },
             isError = isError,
             supportingText = supportingText?.let { { Text(it) } },
-            singleLine = false,
-            maxLines = maxLines,
+            singleLine = singleLine,
+            maxLines = if (singleLine) 1 else maxLines,
             enabled = enabled,
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            visualTransformation = visualTransformation,
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
+            keyboardActions = if (onDone != null) KeyboardActions(onDone = { onDone() }) else KeyboardActions.Default,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = MaterialTheme.colorScheme.surface,
                 unfocusedContainerColor = MaterialTheme.colorScheme.surface,
@@ -93,6 +106,7 @@ fun FormTextField(
             ),
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (contentType != null) Modifier.semantics { this.contentType = contentType } else Modifier)
                 .then(LocalEditorFocus.current?.target() ?: Modifier)
         )
     }

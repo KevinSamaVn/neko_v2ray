@@ -12,6 +12,8 @@ import (
 	"os"
 	"strings"
 	"sync"
+
+	"nekovpn.org/nekowin/internal/neko"
 )
 
 var autostart bool
@@ -21,7 +23,14 @@ func setAutostart(on bool) error { autostart = on; return nil }
 func browse(string) error        { return nil }
 func pip() error                 { return nil }
 
+// Only for work on the interface: the token is not protected here.
+func seal(text string) (string, error)   { return text, nil }
+func unseal(text string) (string, error) { return text, nil }
+
 func main() {
+	if portal := os.Getenv("NEKO_PORTAL"); portal != "" {
+		neko.Portal = portal
+	}
 	var mu sync.Mutex
 	var events []json.RawMessage
 	app := NewApp(os.Getenv("NEKO_FOLDER"), false, func(name string, data any) {
@@ -30,6 +39,7 @@ func main() {
 		events = append(events, raw)
 		mu.Unlock()
 	})
+	go app.keepInStep()
 	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		bridge := `<script>window.nekoCall=(id,m,a)=>fetch('/call?m='+m,{method:'POST',body:a}).then(r=>r.json()).then(r=>neko.answer({id,...r}));
 setInterval(()=>fetch('/events').then(r=>r.json()).then(l=>l.forEach(e=>neko.event(...e))),200)</script></head>`

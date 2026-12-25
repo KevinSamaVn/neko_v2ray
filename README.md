@@ -8,12 +8,16 @@ phát triển từ v2rayNG và không cần root. App có giao diện pixel 8-bi
 ## Tính năng nổi bật
 
 - Tự nối lại: phát hiện lúc VPN báo đã kết nối nhưng không có mạng, rồi khôi phục mà không tắt VPN.
-- Đo và giảm độ trễ: so sánh hai cách mở kết nối và tự bật Mux nếu nhanh hơn.
+- Đăng nhập Neko (không bắt buộc): tự thêm và đồng bộ các gói trong tài khoản you.nekovpn.org.
+- 🐱 Neko Mux Auto: so sánh hai cách mở kết nối và tự bật Mux nếu nhanh hơn.
 - Giữ kết nối lâu dài: hạn chế gián đoạn khi nhắn tin, gọi điện và nhận thông báo.
+- Chia sẻ mạng LAN: một nút bật proxy cho máy khác cùng Wi-Fi, có mã QR và hướng dẫn, không cần root.
 - Chia sẻ Hotspot: cho thiết bị khác dùng chung VPN qua Wi-Fi, cần ứng dụng Shizuku.
+- Chế độ Root: cho máy đã root, đưa cả máy qua proxy mà không dùng VPN của Android.
 - Thay Đổi Address: đổi địa chỉ cho nhiều cấu hình cùng lúc.
 - Neko hướng dẫn: linh vật pixel chỉ từng chức năng khi mở app lần đầu, bấm **?** để xem lại.
 - Giao diện pixel: hiệu ứng âm thanh 8-bit, chế độ sáng/tối, đổi hình nền theo ý thích.
+
 <img src="branding/s0.jpg" width="160" alt="Neko v2ray">
 
 ## Cài đặt
@@ -22,13 +26,13 @@ Tải ở mục [Releases](https://github.com/KevinSamaVn/neko_v2ray/releases).
 
 **Android Neko v2ray** (Android 7.0 trở lên)
 
-- `Android-…_arm64-v8a.apk`: dành cho hầu hết điện thoại hiện nay.
-- `Android-…_universal.apk`: dùng khi không biết máy thuộc loại nào.
+- `Android_…_arm64-v8a.apk`: dành cho hầu hết điện thoại hiện nay.
+- `Android_…_universal.apk`: dùng khi không biết máy thuộc loại nào.
 
 **Windows Neko v2ray** (Windows 10 hoặc 11, 64-bit)
 
-- `Windows-…_setup.exe`: bộ cài, nên dùng.
-- `Windows-…_portable.zip`: giải nén rồi chạy, không cần cài.
+- `Windows_…_setup.exe`: bộ cài, nên dùng.
+- `Windows_…_portable.zip`: giải nén rồi chạy, không cần cài.
 
 Cài đặt, thêm máy chủ hoặc link đăng ký của bạn rồi bấm Kết nối.
 
@@ -49,6 +53,14 @@ Các mục dưới đây nói về bản Android. Bản Windows có hướng d�
 | DNS kết nối trực tiếp | `203.162.4.190` |
 
 DNS kết nối trực tiếp chỉ được dùng khi có quy tắc định tuyến "direct" theo tên miền đang bật.
+
+## Đăng nhập Neko
+
+Không bắt buộc. Menu 3 gạch > **Tài khoản Neko**, nhập tài khoản của you.nekovpn.org (có hỗ trợ mã 2FA). App tự thêm
+mọi gói còn hạn và đồng bộ lại khi bạn mở app: gói mới, gói hết hạn, UUID mới, dung lượng, hạn dùng.
+
+App chỉ gửi mật khẩu tới you.nekovpn.org lúc đăng nhập và không lưu lại. Phiên đăng nhập được mã hóa bằng khóa của
+riêng máy đó (Android Keystore, Windows DPAPI). Đăng xuất sẽ bỏ các gói của tài khoản, máy chủ bạn tự thêm vẫn còn.
 
 ## Spoof SNI
 
@@ -78,6 +90,26 @@ Menu > **Chia sẻ Hotspot**. Thiết bị bắt Wi-Fi từ điện thoại sẽ
 
 <img src="branding/s3.jpg" width="160" alt="Neko v2ray">
 
+## Chia sẻ mạng LAN
+
+Menu > **Chia sẻ mạng LAN** rồi bật công tắc. Máy khác cùng Wi-Fi nhập địa chỉ và cổng đang hiện (proxy HTTP hoặc
+SOCKS), hoặc quét mã QR bằng Neko v2ray. App có sẵn hướng dẫn cho Android, iPhone và Windows. Không cần root hay Shizuku.
+
+## Chế độ Root
+
+Với máy đã root, Cài đặt > **Chế độ Root** đưa cả máy qua proxy mà không dùng VPN của Android. Một tiến trình canh
+gác dựng lại đường hầm và quy tắc mạng khi hệ thống xóa chúng, và tự dọn khi app bị tắt.
+
+## Máy báo không xác minh được ứng dụng
+
+Từ 30/9/2026 Google yêu cầu nhà phát triển ngoài Play Store đăng ký danh tính, bắt đầu ở Brazil, Indonesia, Singapore
+và Thái Lan. Máy có thể cảnh báo hoặc chặn ứng dụng chưa đăng ký. Trong lúc đó:
+
+1. Chỉ tải APK từ trang Releases của dự án và kiểm tra chữ ký như trong [SECURITY.md](SECURITY.md).
+2. Nếu có nút tiếp tục cài đặt, bấm tiếp tục. Một số máy Xiaomi hỏi hai lần.
+3. Nếu bị chặn hẳn, dùng quy trình cài nâng cao của Android (bật tùy chọn nhà phát triển, chờ 24 giờ) hoặc cài qua
+   máy tính: `adb install Android_Neko_v2ray_1.0.7_arm64-v8a.apk`.
+
 ## Tốc độ và ổn định
 
 Cài đặt > **Tốc độ và ổn định**:
@@ -87,7 +119,7 @@ Cài đặt > **Tốc độ và ổn định**:
   bại thì giãn thời gian thử, tối đa 2 phút.
 - **Giữ kết nối lâu dài** (bật): keep-alive 30 giây, bỏ kết nối chết sau 30 giây, giữ kết nối im lặng tới 30 phút.
 - **Tăng tốc tải và DNS** (bật): bộ đệm 128 KB mỗi kết nối, trả lời DNS từ bộ nhớ đệm trong lúc hỏi lại.
-- **Đo và giảm độ trễ**: đo thời gian mở kết nối mới khi có và không có Mux, rồi bật Mux cho riêng máy chủ
+- **🐱 Neko Mux Auto**: đo thời gian mở kết nối mới khi có và không có Mux, rồi bật Mux cho riêng máy chủ
   đó nếu nhanh hơn ít nhất 15%. Máy chủ phải hỗ trợ Mux (VLESS, VMess qua tcp, ws, httpupgrade, grpc).
 - **Chặn QUIC** (tắt): buộc YouTube, Chrome... dùng TCP.
 

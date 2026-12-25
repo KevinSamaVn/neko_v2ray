@@ -10,8 +10,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -167,7 +165,7 @@ private val DarkPixelColors = PixelColors(
 
 private fun hue(h: Float, s: Float, luminance: Float) = Color(ImageColors.ofLuminance(h, s, luminance))
 
-/** The day and night palettes with the colour of the user's picture in place of pink and gold. */
+/** The day and night palettes with the colour of a picture in place of pink and gold. */
 internal fun imageScheme(seed: Int, dark: Boolean): Pair<ColorScheme, PixelColors> {
     val c = ImageColors.toHsl(seed)
     val h = c.h
@@ -283,6 +281,8 @@ object ThemeManager {
     fun setDynamicColorEnabled(enabled: Boolean) {
         MmkvManager.encodeSettings(AppConfig.PREF_DYNAMIC_COLOR, enabled)
         _dynamicColorEnabled.value = enabled
+        // Only one of the two can give the colours; the one switched on last does.
+        if (enabled) AppBackground.setUseImageColor(false)
     }
 
     fun refresh() {
@@ -313,21 +313,19 @@ fun AppTheme(
     val dynamicColor by ThemeManager.dynamicColorEnabled.collectAsState()
     val context = LocalContext.current
     val picture by AppBackground.state.collectAsState()
-    val fromImage = remember(picture.seed, picture.useImageColor, picture.file, darkTheme) {
-        picture.seed?.takeIf { picture.useImageColor && picture.file != null }?.let { imageScheme(it, darkTheme) }
+    // The main colour of the phone's wallpaper as Android found it, or of the picture behind the app.
+    val seed = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> context.getColor(android.R.color.system_accent1_500)
+        picture.useImageColor && picture.file != null -> picture.seed
+        else -> null
     }
-    val baseScheme = when {
-        fromImage != null -> fromImage.first
-
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val (baseScheme, pixelColors) = remember(seed, darkTheme) {
+        when {
+            seed != null -> imageScheme(seed, darkTheme)
+            darkTheme -> DarkColor to DarkPixelColors
+            else -> LightColor to LightPixelColors
         }
-
-        darkTheme -> DarkColor
-        else -> LightColor
     }
-    val pixelColors = (fromImage?.second ?: if (darkTheme) DarkPixelColors else LightPixelColors)
-        .let { if (fromImage == null) it.copy(page = baseScheme.background) else it }
     // Pages turn see-through over the picture; windows stay partly solid so that text is readable.
     val colorScheme = if (picture.file != null) baseScheme.copy(background = Color.Transparent) else baseScheme
     val panelAlpha = if (picture.file != null) 0.72f + 0.28f * picture.dim / 100f else 1f

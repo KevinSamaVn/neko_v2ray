@@ -38,6 +38,10 @@ type Subscription struct {
 	Total   int64     `json:"total"`
 	// Expires is a Unix time, 0 when the panel does not tell.
 	Expires int64 `json:"expires"`
+	// Plan is the plan of the account this belongs to, empty when the user added it.
+	Plan string `json:"plan,omitempty"`
+	// Own is set when the user had added it before the account was known, so it stays when the plan or the account goes.
+	Own bool `json:"own,omitempty"`
 }
 
 // Data is everything the app keeps.
@@ -46,6 +50,7 @@ type Data struct {
 	Subscriptions []Subscription `json:"subscriptions"`
 	Selected      string         `json:"selected"`
 	Settings      Settings       `json:"settings"`
+	Account       *Account       `json:"account,omitempty"`
 }
 
 // Load reads the file. A setting that an older version did not write keeps its default.

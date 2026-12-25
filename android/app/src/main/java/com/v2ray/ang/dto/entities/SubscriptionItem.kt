@@ -15,5 +15,9 @@ data class SubscriptionItem(
     var userAgent: String? = null,
     var requestHeaders: String? = null,
     var usageInfo: SubscriptionUsageInfo? = null,
+    /** The plan of the Neko account this belongs to; null when the user added it. */
+    val accountPlan: String? = null,
+    /** The user had added it before the account was known, so it stays when the plan or the account goes. */
+    val accountOwn: Boolean = false,
 )
 

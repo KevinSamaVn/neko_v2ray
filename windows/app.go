@@ -10,10 +10,12 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"nekovpn.org/nekowin/internal/engine"
@@ -63,10 +65,17 @@ type App struct {
 	running string
 	engine  engine.Engine
 	stop    context.CancelFunc
+	// portal lets one sign-in, sign-out or sync happen at a time.
+	portal       sync.Mutex
+	accountError string
+	asked        time.Time
+	// hidden is true while the window is only in the notification area; shown wakes watch.
+	hidden atomic.Bool
+	shown  chan struct{}
 }
 
 func NewApp(folder string, tun bool, emit func(string, any)) *App {
-	a := &App{folder: folder, emit: emit, tun: tun, status: off, delays: map[string]int64{}}
+	a := &App{folder: folder, emit: emit, tun: tun, status: off, delays: map[string]int64{}, shown: make(chan struct{}, 1)}
 	data, err := neko.Load(a.file("neko.json"))
 	if err != nil {
 		a.message = err.Error()
@@ -96,6 +105,7 @@ type state struct {
 	Version       string              `json:"version"`
 	Core          string              `json:"core"`
 	LAN           string              `json:"lanAddress"`
+	Account       *accountView        `json:"account"`
 }
 
 func (a *App) state() state {
@@ -103,7 +113,7 @@ func (a *App) state() state {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	s := state{Servers: []serverView{}, Subscriptions: append([]neko.Subscription{}, a.data.Subscriptions...), Selected: a.data.Selected, Settings: a.data.Settings,
-		Status: a.status, Message: a.message, Autostart: autostart, Version: version, Core: engine.Version(), LAN: lan}
+		Status: a.status, Message: a.message, Autostart: autostart, Version: version, Core: engine.Version(), LAN: lan, Account: a.accountView()}
 	for _, server := range a.data.Servers {
 		view := serverView{Server: server, Summary: server.Summary(), Decoy: neko.SpoofName(&server, a.data.Settings.AutoSpoof)}
 		if ms, ok := a.delays[server.ID]; ok {
@@ -274,25 +284,48 @@ func (a *App) replace(servers []neko.Server, settings neko.Settings) error {
 }
 
 // watch reports the traffic and restores the connection when nothing comes back any more.
+// setHidden tells whether the window is only in the notification area.
+func (a *App) setHidden(hidden bool) {
+	a.hidden.Store(hidden)
+	if hidden {
+		go debug.FreeOSMemory()
+		return
+	}
+	select {
+	case a.shown <- struct{}{}:
+	default:
+	}
+}
+
 func (a *App) watch(ctx context.Context) {
-	const beat = time.Second
+	// Once a second only while somebody sees the numbers.
+	const beat, hiddenBeat = time.Second, 5 * time.Second
 	var stall neko.Stall
-	ticker := time.NewTicker(beat)
-	defer ticker.Stop()
+	// Reading the configuration and the lists of domains leaves a lot behind.
+	time.AfterFunc(5*time.Second, debug.FreeOSMemory)
+	timer := time.NewTimer(beat)
+	defer timer.Stop()
 	last := time.Now().Round(0)
 	lastSent, lastReceived := a.engine.Traffic()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-a.shown:
+		case <-timer.C:
+		}
+		if a.hidden.Load() {
+			timer.Reset(hiddenBeat)
+		} else {
+			timer.Reset(beat)
 		}
 		// Without the monotonic clock, which may stand still while the computer sleeps.
 		now := time.Now().Round(0)
 		slept := now.Sub(last) > 15*time.Second
+		seconds := max(now.Sub(last).Seconds(), 1)
 		last = now
 		sent, received := a.engine.Traffic()
-		a.emit("traffic", map[string]int64{"sent": sent, "received": received, "up": sent - lastSent, "down": received - lastReceived})
+		a.emit("traffic", map[string]int64{"sent": sent, "received": received, "up": int64(float64(sent-lastSent) / seconds), "down": int64(float64(received-lastReceived) / seconds)})
 		lastSent, lastReceived = sent, received
 
 		servers, settings, err := a.inUse()
@@ -798,6 +831,22 @@ func (a *App) Call(method string, raw string) (any, error) {
 			return nil, err
 		}
 		return a.changeAddress(change.IDs, change.Address)
+	case "signIn":
+		var in struct{ Username, Password, OTP string }
+		if err := json.Unmarshal([]byte(raw), &in); err != nil {
+			return nil, err
+		}
+		return a.signIn(in.Username, in.Password, in.OTP)
+	case "signOut":
+		return nil, a.signOut(text == "all")
+	case "sync":
+		return a.sync()
+	case "avatar":
+		return a.avatar(), nil
+	case "syncIfOld":
+		return nil, a.syncIfOld()
+	case "portal":
+		return nil, browse(neko.Portal)
 	case "pip":
 		return nil, pip()
 	}

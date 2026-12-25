@@ -136,4 +136,27 @@ class RootProxyManagerTest {
         assertTrue(dnat.contains("-A CORE_DNS_OUT -m mark --mark 1 -p udp --dport 53 -j DNAT"))
         assertTrue(dnat.contains("-A CORE_DNS_OUT -m mark --mark 1 -p tcp --dport 53 -j DNAT"))
     }
+
+    @Test
+    fun `idle connections live as long as in VPN mode`() {
+        val config = RootProxyManager.buildHevConfig(null, null, 10808, false, 1500, false, 7200 to 60)
+
+        assertTrue(config.contains("misc:\n  tcp-read-write-timeout: 7200000\n  udp-read-write-timeout: 60000\n"))
+    }
+
+    @Test
+    fun `every script is valid shell`() {
+        val dir = java.io.File("/data/user/0/app/files/sys_cache")
+        val rules = RootProxyManager.buildMangleMarking("iptables", 10100, false, false, emptyList(), false)
+        val parts = RootProxyManager.buildParts(dir, "/data/app/~~a==/b==/lib/x.so", "$dir/c.yml", rules)
+        for (script in listOf(
+            parts + RootProxyManager.buildGuard(4242, captureDeviceTraffic = true, lanShare = true),
+            RootProxyManager.buildTeardown(dir, 4242),
+        )) {
+            val shell = ProcessBuilder("sh", "-n").redirectErrorStream(true).start()
+            shell.outputStream.use { it.write(script.toByteArray()) }
+            assertEquals("", shell.inputStream.bufferedReader().readText())
+            assertEquals(0, shell.waitFor())
+        }
+    }
 }

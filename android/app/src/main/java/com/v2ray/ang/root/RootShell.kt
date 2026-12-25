@@ -31,10 +31,10 @@ object RootShell {
         val safePath = file.absolutePath.replace("'", "'\\''")
         // Android toybox timeout owns the root shell, so killing the su client cannot leave
         // a timed-out setup shell installing rules after rollback has already started.
-        return exec("timeout -s TERM -k 2 25 sh '$safePath'")
+        return exec("timeout -s TERM -k 2 50 sh '$safePath'")
     }
 
-    private fun exec(command: String, timeoutSeconds: Long = 30): Result {
+    private fun exec(command: String, timeoutSeconds: Long = 55): Result {
         return try {
             val outcome = RootProcessRunner.run(listOf("su", "-c", command), timeoutSeconds * 1000)
             val result = Result(outcome.code, outcome.output)

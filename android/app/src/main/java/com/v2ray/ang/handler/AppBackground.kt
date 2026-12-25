@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.UrlContentRequest
+import com.v2ray.ang.ui.mobile.compose.ThemeManager
 import com.v2ray.ang.util.HttpUtil
 import com.v2ray.ang.util.ImageColors
 import com.v2ray.ang.util.LogUtil
@@ -71,6 +72,7 @@ object AppBackground {
     fun setUseImageColor(on: Boolean) {
         MmkvManager.encodeSettings(AppConfig.PREF_BACKGROUND_THEME, on)
         _state.update { it.copy(useImageColor = on) }
+        if (on) ThemeManager.setDynamicColorEnabled(false)
     }
 
     suspend fun setFromGallery(context: Context, uri: Uri): Result = install(context) { target ->

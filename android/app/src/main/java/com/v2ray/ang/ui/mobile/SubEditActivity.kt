@@ -39,6 +39,7 @@ import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.extension.toLongEx
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.NekoAccount
 import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.ui.mobile.compose.DeleteConfirmDialog
@@ -147,7 +148,7 @@ fun SubEditScreen(
                 title = stringResource(R.string.title_sub_setting),
                 onBackClick = onBackClick,
                 actions = {
-                    if (editSubId.isNotEmpty()) {
+                    if (editSubId.isNotEmpty() && (initial.accountPlan == null || NekoAccount.state.value == null)) {
                         IconButton(onClick = {
                             if (confirmRemove) showDeleteConfirm = true else onDelete()
                         }) {

@@ -256,3 +256,41 @@ func TestInUse(t *testing.T) {
 		t.Errorf("%+v", d)
 	}
 }
+
+func TestMatch(t *testing.T) {
+	d := &Data{Settings: DefaultSettings()}
+	mine := Subscription{ID: "mine", URL: "https://x.example/sub/A#name"}
+	d.Replace(mine, ParseLinks("trojan://p@mine.example.com:443#M"))
+	plan := func(id, url string) Plan { return Plan{ID: id, Name: id, URL: url, Used: 5, Quota: 9, Expires: 7} }
+	get, gone := d.Match([]Plan{plan("1-1", "https://x.example/sub/A#other"), plan("2-1", "https://x.example/sub/B"), plan("3-1", "http://x.example/sub/C")})
+	if len(get) != 1 || get[0].Plan != "2-1" || get[0].Total != 9 || gone != 0 {
+		t.Fatal(get, gone)
+	}
+	// What the user had added before is shown as the plan it is, and stays when the plan ends.
+	if s := d.Subscriptions[0]; s.Plan != "1-1" || !s.Own || s.Total != 9 {
+		t.Fatal(s)
+	}
+	d.Replace(get[0], ParseLinks("trojan://p@b.example.com:443#B"))
+	d.Selected = d.Servers[1].ID
+	again, _ := d.Match([]Plan{plan("2-1", "https://x.example/sub/B#x")})
+	if s := d.Subscriptions[0]; s.ID != "mine" || s.Plan != "" || s.Own {
+		t.Fatal(s)
+	}
+	if len(again) != 0 {
+		t.Fatal("downloaded without need")
+	}
+	// Another UUID for the plan: the same subscription with a new address, and the selection follows by name.
+	changed, _ := d.Match([]Plan{plan("2-1", "https://x.example/sub/B2")})
+	if len(changed) != 1 || changed[0].ID != get[0].ID || d.Subscriptions[1].URL != "https://x.example/sub/B" {
+		t.Fatal(changed, d.Subscriptions)
+	}
+	d.Replace(changed[0], ParseLinks("trojan://q@b.example.com:443#B"))
+	if s := d.Server(d.Selected); s == nil || s.Secret != "q" {
+		t.Fatal("selection lost")
+	}
+	d.Account = &Account{User: "a"}
+	d.SignOut()
+	if d.Account != nil || len(d.Subscriptions) != 1 || len(d.Servers) != 1 || d.Servers[0].Sub != "mine" {
+		t.Fatal(d)
+	}
+}

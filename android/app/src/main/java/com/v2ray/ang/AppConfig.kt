@@ -39,7 +39,6 @@ object AppConfig {
     const val PREF_BATTERY_PROMPT_SHOWN = "pref_battery_prompt_shown"
     const val PREF_HOTSPOT_REQUIRE_VPN = "pref_hotspot_require_vpn"
     const val PREF_HOTSPOT_WIRED = "pref_hotspot_wired"
-    const val PREF_HOTSPOT_USED = "pref_hotspot_used"
     const val PREF_ROUTE_ONLY_ENABLED = "pref_route_only_enabled"
     const val PREF_PER_APP_PROXY = "pref_per_app_proxy"
     const val PREF_PER_APP_PROXY_SET = "pref_per_app_proxy_set"

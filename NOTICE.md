@@ -9,7 +9,7 @@ của các dự án dưới đây.
 | Lớp bọc lõi (`core/libv2ray/`) | [2dust/AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite) | LGPL-3.0 (`core/libv2ray/LICENSE`) | Từ 1.0.2 (2026-12-23): thêm hàm kiểm tra kết nối và đo thời gian mở kết nối trong `libv2ray_utils.go`; build chung với `datapath/` |
 | Lõi | [XTLS/Xray-core](https://github.com/XTLS/Xray-core) v26.12.22 | MPL-2.0 (`licenses/xray-core-MPL-2.0.txt`) | `core/patches/` |
 | Bản vá Spoof SNI (`core/patches/`) | [vincentng295/Magic_V2Ray](https://github.com/vincentng295/Magic_V2Ray) và nhánh Xray-core đi kèm; tác giả ghi trong từng bản vá | MPL-2.0 | Bỏ tệp nhị phân WinDivert, bản Windows tải lại lúc build; `0009` do Neko v2ray thêm |
-| Bản Windows (`windows/`) | Viết mới cho Neko v2ray, không dùng mã của v2rayNG | MPL-2.0 | |
+| Bản Windows (`windows/`) và iOS (`ios/`) | Viết mới cho Neko v2ray, không dùng mã của v2rayNG | MPL-2.0 | |
 | WinDivert 2.2.2 (chỉ bản Windows) | [basil00/WinDivert](https://github.com/basil00/WinDivert) | LGPL-3.0 hoặc GPL-2.0 | Không, dùng driver đã ký |
 | Wintun 0.14.1 (chỉ bản Windows) | [WireGuard LLC](https://www.wintun.net) | Giấy phép bản nhị phân của Wintun | Không, dùng DLL đã ký |
 | Cửa sổ và khay hệ thống (chỉ bản Windows) | [jchv/go-webview2](https://github.com/jchv/go-webview2), [fyne-io/systray](https://github.com/fyne-io/systray) | MIT, Apache-2.0 (`windows/licenses/`) | Không |

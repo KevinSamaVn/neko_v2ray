@@ -70,6 +70,13 @@ object NetworkTuning {
     fun tunnelTcpTimeout(configured: Int): Int =
         if (keepAlive() && configured == DEFAULT_IDLE_S) LONG_IDLE_S else configured
 
+    /** Seconds after which hev-socks5-tunnel ends a silent TCP connection and UDP flow. */
+    fun tunnelIdleTimeouts(): Pair<Int, Int> {
+        val setting = MmkvManager.decodeSettingsString(AppConfig.PREF_HEV_TUNNEL_RW_TIMEOUT) ?: AppConfig.HEVTUN_RW_TIMEOUT
+        val parts = setting.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        return tunnelTcpTimeout(parts.getOrNull(0)?.toIntOrNull() ?: 300) to (parts.getOrNull(1)?.toIntOrNull() ?: 60)
+    }
+
     /** Names a server by what mux support depends on, so that a subscription update keeps the choice. */
     internal fun muxKey(outbound: OutboundBean): String =
         listOf(

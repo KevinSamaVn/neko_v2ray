@@ -1,0 +1,296 @@
+package com.v2ray.ang.ui.mobile
+
+import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.v2ray.ang.BuildConfig
+import com.v2ray.ang.R
+import com.v2ray.ang.dto.EndedPlan
+import com.v2ray.ang.dto.entities.SubscriptionItem
+import com.v2ray.ang.extension.toTrafficString
+import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.NekoAccount
+import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
+import com.v2ray.ang.ui.mobile.compose.AppTopBar
+import com.v2ray.ang.ui.mobile.compose.ConfirmDialog
+import com.v2ray.ang.ui.mobile.compose.FormTextField
+import com.v2ray.ang.ui.mobile.compose.LocalPixelColors
+import com.v2ray.ang.ui.mobile.compose.NavigationBarsSpacer
+import com.v2ray.ang.ui.mobile.compose.NekoAvatar
+import com.v2ray.ang.ui.mobile.compose.PixelButton
+import com.v2ray.ang.ui.mobile.compose.PixelCard
+import com.v2ray.ang.ui.mobile.compose.SettingsSwitchItem
+import com.v2ray.ang.util.Utils
+import com.v2ray.ang.vm.AccountViewModel
+
+/** Signs in with the account of you.nekovpn.org, whose plans the app then keeps up to date. */
+class AccountActivity : BaseComponentActivity() {
+    private val viewModel: AccountViewModel by viewModels()
+
+    @Composable
+    override fun ScreenContent() {
+        val state by NekoAccount.state.collectAsStateWithLifecycle()
+        val revision by NekoAccount.revision.collectAsStateWithLifecycle()
+        val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+        val problem by viewModel.problem.collectAsStateWithLifecycle()
+        val needOtp by viewModel.needOtp.collectAsStateWithLifecycle()
+        val plans = remember(state, revision) {
+            MmkvManager.decodeSubscriptions().map { it.subscription }.filter { it.accountPlan != null }
+        }
+        AccountScreen(
+            state = state,
+            stateProblem = state?.problem?.let(viewModel::text),
+            plans = plans,
+            isLoading = isLoading,
+            problem = problem,
+            needOtp = needOtp,
+            onBackClick = ::finish,
+            onSignIn = viewModel::signIn,
+            onSync = viewModel::sync,
+            onSignOut = viewModel::signOut,
+            onOpenSite = { Utils.openUri(this, BuildConfig.PORTAL_URL) }
+        )
+    }
+}
+
+@Composable
+fun AccountScreen(
+    state: NekoAccount.State?,
+    stateProblem: String?,
+    plans: List<SubscriptionItem>,
+    isLoading: Boolean,
+    problem: String?,
+    needOtp: Boolean,
+    onBackClick: () -> Unit,
+    onSignIn: (user: String, password: String, otp: String) -> Unit,
+    onSync: () -> Unit,
+    onSignOut: (everywhere: Boolean) -> Unit,
+    onOpenSite: () -> Unit
+) {
+    val pixel = LocalPixelColors.current
+    var signOut by rememberSaveable { mutableStateOf<Boolean?>(null) }
+
+    Scaffold(
+        contentWindowInsets = WindowInsets(0),
+        topBar = { AppTopBar(title = stringResource(R.string.account_title), onBackClick = onBackClick, isLoading = isLoading) }
+    ) { innerPadding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            PixelCard {
+                Row(
+                    Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    NekoAvatar(state, 64.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(state?.name ?: stringResource(R.string.account_sign_in_neko), style = MaterialTheme.typography.titleMedium)
+                        val trouble = if (state?.ended == true) stringResource(R.string.account_ended) else stateProblem
+                        Text(
+                            text = when {
+                                trouble != null -> trouble
+                                state == null -> stringResource(R.string.account_intro)
+                                state.synced > 0 -> stringResource(R.string.account_synced, Utils.formatTimestamp(state.synced))
+                                else -> state.user
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (trouble != null) pixel.pingBad else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            if (state == null || state.ended) SignInForm(state?.user.orEmpty(), problem, needOtp, isLoading, onSignIn, onOpenSite)
+            if (state != null) {
+                if (!state.ended) {
+                    WideButton(stringResource(R.string.account_sync), !isLoading, onSync)
+                    Plans(plans, state.unusable)
+                    TextButton(onClick = onOpenSite, modifier = Modifier.padding(horizontal = 8.dp)) {
+                        Text(stringResource(R.string.account_open_site), color = pixel.accentText)
+                    }
+                }
+                Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PixelButton(onClick = { signOut = false }, enabled = !isLoading, color = pixel.pink, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.account_sign_out))
+                    }
+                    if (!state.ended) PixelButton(onClick = { signOut = true }, enabled = !isLoading, color = pixel.pink, modifier = Modifier.weight(1.5f)) {
+                        Text(stringResource(R.string.account_sign_out_all))
+                    }
+                }
+            }
+            NavigationBarsSpacer()
+        }
+    }
+    signOut?.let { everywhere ->
+        ConfirmDialog(
+            title = stringResource(if (everywhere) R.string.account_sign_out_all else R.string.account_sign_out),
+            message = stringResource(R.string.account_sign_out_question),
+            confirmText = stringResource(R.string.account_sign_out),
+            onConfirm = {
+                signOut = null
+                onSignOut(everywhere)
+            },
+            onDismiss = { signOut = null }
+        )
+    }
+}
+
+@Composable
+private fun WideButton(text: String, enabled: Boolean, onClick: () -> Unit) = PixelButton(
+    onClick = onClick,
+    enabled = enabled,
+    minHeight = 52.dp,
+    modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 12.dp, vertical = 4.dp)
+) { Text(text, style = MaterialTheme.typography.titleMedium) }
+
+@Composable
+private fun SignInForm(
+    knownUser: String,
+    problem: String?,
+    needOtp: Boolean,
+    isLoading: Boolean,
+    onSignIn: (String, String, String) -> Unit,
+    onOpenSite: () -> Unit
+) {
+    var user by rememberSaveable { mutableStateOf(knownUser) }
+    // Not saveable: the system would write the password to its storage.
+    var password by remember { mutableStateOf("") }
+    var otp by remember { mutableStateOf("") }
+    var show by remember { mutableStateOf(false) }
+    val submit = { onSignIn(user, password, otp) }
+
+    FormTextField(
+        label = stringResource(R.string.account_user),
+        value = user,
+        onValueChange = { user = it },
+        enabled = !isLoading,
+        singleLine = true,
+        keyboardType = KeyboardType.Email,
+        imeAction = ImeAction.Next,
+        contentType = ContentType.Username
+    )
+    FormTextField(
+        label = stringResource(R.string.account_password),
+        value = password,
+        onValueChange = { password = it },
+        enabled = !isLoading,
+        singleLine = true,
+        keyboardType = KeyboardType.Password,
+        imeAction = if (needOtp) ImeAction.Next else ImeAction.Done,
+        onDone = submit,
+        visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+        contentType = ContentType.Password
+    )
+    AnimatedVisibility(needOtp) {
+        val focus = remember { FocusRequester() }
+        // The fields are locked while the portal is asked, which also takes the focus away.
+        LaunchedEffect(isLoading) { if (!isLoading) focus.requestFocus() }
+        FormTextField(
+            modifier = Modifier.focusRequester(focus),
+            label = stringResource(R.string.account_otp),
+            value = otp,
+            onValueChange = { typed -> otp = typed.filter(Char::isDigit).take(6) },
+            enabled = !isLoading,
+            singleLine = true,
+            keyboardType = KeyboardType.NumberPassword,
+            imeAction = ImeAction.Done,
+            onDone = submit,
+            contentType = ContentType.SmsOtpCode
+        )
+    }
+    SettingsSwitchItem(title = stringResource(R.string.account_show_password), checked = show, onCheckedChange = { show = it })
+    if (problem != null) {
+        Text(
+            problem,
+            color = LocalPixelColors.current.pingBad,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+    }
+    WideButton(stringResource(R.string.account_sign_in), !isLoading, submit)
+    TextButton(onClick = onOpenSite, modifier = Modifier.padding(horizontal = 8.dp)) {
+        Text(stringResource(R.string.account_forgot), color = LocalPixelColors.current.accentText)
+    }
+}
+
+@Composable
+private fun Plans(plans: List<SubscriptionItem>, unusable: List<EndedPlan>) = PixelCard {
+    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(stringResource(R.string.account_plans), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        if (plans.isEmpty()) Text(stringResource(R.string.account_no_plans), style = MaterialTheme.typography.bodyMedium)
+        plans.forEach { plan ->
+            Column(Modifier.fillMaxWidth()) {
+                Text(plan.remarks, style = MaterialTheme.typography.bodyLarge)
+                val usage = plan.usageInfo ?: return@Column
+                val days = ((usage.expire - System.currentTimeMillis() / 1000) / 86400).toInt()
+                val expiry = when {
+                    usage.expire <= 0 -> stringResource(R.string.sub_panel_no_expiry)
+                    days < 0 -> stringResource(R.string.sub_panel_expired)
+                    days == 0 -> stringResource(R.string.sub_panel_expires_today)
+                    else -> stringResource(R.string.sub_panel_days_left, days)
+                }
+                val total = if (usage.total > 0) usage.total.toTrafficString() else stringResource(R.string.sub_info_unlimited)
+                Text(
+                    "$expiry · ${usage.used.toTrafficString()} / $total",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        if (unusable.isEmpty()) return@Column
+        Text(stringResource(R.string.account_unusable), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        unusable.forEach { plan ->
+            val why = when (plan.why) {
+                "expired" -> R.string.sub_panel_expired
+                "disabled" -> R.string.account_why_disabled
+                "empty" -> R.string.account_why_empty
+                else -> R.string.account_why_gone
+            }
+            Text(
+                "${plan.name.orEmpty()}: ${stringResource(why)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}

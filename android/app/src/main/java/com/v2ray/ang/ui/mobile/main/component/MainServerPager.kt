@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.core.SpoofSni
 import com.v2ray.ang.R
+import com.v2ray.ang.handler.NekoAccount
 import com.v2ray.ang.dto.LocateTarget
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.ServersCache
@@ -175,6 +176,7 @@ fun GroupPagerPage(
     onMoreServer: (String, ProfileItem) -> Unit,
     onRemoveServer: (String, String) -> Unit,
     onImportClipboard: () -> Unit,
+    onSignIn: () -> Unit,
     contentPadding: PaddingValues
 ) {
     val groupStateFlow = remember(groupId) {
@@ -200,7 +202,7 @@ fun GroupPagerPage(
     }
 
     if (groupState.rows.isEmpty() && searchQuery.isEmpty()) {
-        EmptyServerList(onImportClipboard, contentPadding)
+        EmptyServerList(onImportClipboard, onSignIn, contentPadding)
         return
     }
 
@@ -529,7 +531,7 @@ private fun RowButton(@DrawableRes icon: Int, @StringRes label: Int, onClick: ()
 
 /** Shown in place of an empty list: the mascot and the quickest way to add a server. */
 @Composable
-private fun EmptyServerList(onImportClipboard: () -> Unit, contentPadding: PaddingValues) {
+private fun EmptyServerList(onImportClipboard: () -> Unit, onSignIn: () -> Unit, contentPadding: PaddingValues) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -563,6 +565,13 @@ private fun EmptyServerList(onImportClipboard: () -> Unit, contentPadding: Paddi
         PixelButton(onClick = onImportClipboard, color = LocalPixelColors.current.mint, modifier = Modifier.tourSpot(TourSpot.Paste)) {
             Icon(painterResource(R.drawable.ic_copy), contentDescription = null, modifier = Modifier.size(24.dp))
             Text(stringResource(R.string.main_empty_paste))
+        }
+        val account by NekoAccount.state.collectAsStateWithLifecycle()
+        if (account?.ended != false) {
+            PixelButton(onClick = onSignIn, color = LocalPixelColors.current.gold) {
+                Icon(painterResource(R.drawable.ic_account_24dp), contentDescription = null, modifier = Modifier.size(24.dp))
+                Text(stringResource(R.string.account_sign_in_neko))
+            }
         }
     }
 }

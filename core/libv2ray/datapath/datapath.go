@@ -9,6 +9,7 @@ package datapath
 import (
 	"fmt"
 	"net"
+	"time"
 
 	"golang.org/x/sys/unix"
 	"gvisor.dev/gvisor/pkg/tcpip"
@@ -33,6 +34,7 @@ type Session struct {
 	binding *networkBinding
 	ping    *pingForwarder
 	udp     *udpMapper
+	tcp     *tcpFlows
 }
 
 // Start builds a netstack over tunFD, already open, and attaches it to the TUN.
@@ -45,9 +47,11 @@ func Start(tunFD int, mtu int) (*Session, error) {
 	}
 
 	binding := &networkBinding{}
-	udp := installForwarders(netStack, &net.Dialer{
+	udp, tcp := installForwarders(netStack, &net.Dialer{
 		Timeout: dialTimeout,
 		Control: binding.control,
+		// The VPN app answers these probes itself; the default of 15 s only keeps the phone awake.
+		KeepAlive: 2 * time.Minute,
 	}, binding.handle.Load)
 
 	// Echo replies go straight onto the TUN: they are whole IPv4 packets, and
@@ -58,7 +62,7 @@ func Start(tunFD int, mtu int) (*Session, error) {
 	})
 	ping.install(netStack)
 
-	return &Session{stack: netStack, binding: binding, ping: ping, udp: udp}, nil
+	return &Session{stack: netStack, binding: binding, ping: ping, udp: udp, tcp: tcp}, nil
 }
 
 // SetNetwork pins every subsequent dial to a handle from
@@ -75,9 +79,15 @@ func (s *Session) SetNetwork(handle int64) {
 	if s.binding == nil {
 		return
 	}
+	if s.binding.handle.Load() == uint64(handle) {
+		return
+	}
 	s.binding.set(uint64(handle))
 
-	// UDP mappings stay pinned to the network they opened on.
+	// Sockets stay pinned to the network they opened on.
+	if s.tcp != nil {
+		s.tcp.resetAll()
+	}
 	if s.udp != nil {
 		s.udp.retireAll()
 	}
@@ -95,6 +105,9 @@ func (s *Session) Stop() {
 	}
 	if s.udp != nil {
 		s.udp.close()
+	}
+	if s.tcp != nil {
+		s.tcp.resetAll()
 	}
 	s.stack.Close()
 	s.stack = nil

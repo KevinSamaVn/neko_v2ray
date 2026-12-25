@@ -236,6 +236,21 @@ object CoreServiceManager {
         }
         NotificationManager.startSpeedNotification()
         LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core started successfully")
+        // Reading the configuration and the lists of domains leaves a lot behind.
+        releaseMemory(5_000)
+    }
+
+    private var memoryReleasedAt = 0L
+
+    private fun releaseMemory(afterMs: Long) {
+        val now = SystemClock.elapsedRealtime()
+        // The screen goes on and off many times an hour.
+        if (afterMs == 0L && now - memoryReleasedAt < 10 * 60_000L) return
+        memoryReleasedAt = now
+        serviceScope.launch {
+            kotlinx.coroutines.delay(afterMs)
+            CoreNativeManager.releaseMemory()
+        }
     }
 
     /**
@@ -688,6 +703,7 @@ object CoreServiceManager {
                     LogUtil.i(AppConfig.TAG, "StartCore-Manager: Screen off")
                     NotificationManager.stopSpeedNotification()
                     guard?.onScreen(false)
+                    releaseMemory(0)
                 }
 
                 Intent.ACTION_SCREEN_ON -> {

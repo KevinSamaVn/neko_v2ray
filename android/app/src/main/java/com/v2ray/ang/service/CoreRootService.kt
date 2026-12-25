@@ -164,7 +164,10 @@ internal class RootServiceLifecycle(
         if (hasTornDown.compareAndSet(false, true)) {
             // Remove routing rules BEFORE stopping the core so traffic is never redirected
             // to a dead listener. Synchronous on purpose — leaving rules behind breaks the net.
-            stopRootProxy()
+            // Off the main thread and with an end to the wait: a slow `su` would otherwise get the
+            // app killed halfway through. The thread goes on, and the guard cleans up after a kill.
+            val teardown = Thread(stopRootProxy, "root-teardown").apply { start() }
+            teardown.join(RULES_TEARDOWN_TIMEOUT_MS)
             stopCoreLoop()
         }
     }
@@ -210,5 +213,6 @@ internal class RootServiceLifecycle(
 
     companion object {
         internal const val SETUP_TEARDOWN_TIMEOUT_MS = 10_000L
+        private const val RULES_TEARDOWN_TIMEOUT_MS = 8_000L
     }
 }

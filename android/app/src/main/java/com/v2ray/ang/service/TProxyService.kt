@@ -94,14 +94,7 @@ class TProxyService(
                 appendLine("  password: '${escapedSocksPassword}'")
             }
 
-            // Read-write timeout settings
-            val timeoutSetting = MmkvManager.decodeSettingsString(AppConfig.PREF_HEV_TUNNEL_RW_TIMEOUT) ?: AppConfig.HEVTUN_RW_TIMEOUT
-            val parts = timeoutSetting.split(",")
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-            val tcpTimeout = NetworkTuning.tunnelTcpTimeout(parts.getOrNull(0)?.toIntOrNull() ?: 300)
-            val udpTimeout = parts.getOrNull(1)?.toIntOrNull() ?: 60
-
+            val (tcpTimeout, udpTimeout) = NetworkTuning.tunnelIdleTimeouts()
             appendLine("misc:")
             appendLine("  tcp-read-write-timeout: ${tcpTimeout * 1000}")
             appendLine("  udp-read-write-timeout: ${udpTimeout * 1000}")

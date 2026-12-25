@@ -6,7 +6,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 . "$root/core/versions.env"
 . "$root/windows/drivers.env"
-VERSION="${VERSION:-1.0.5}"
+VERSION="${VERSION:-1.0.7}"
 work="$root/build/windows"
 dist="$root/windows/dist"
 

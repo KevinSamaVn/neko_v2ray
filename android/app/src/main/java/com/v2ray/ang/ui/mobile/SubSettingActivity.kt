@@ -41,6 +41,7 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.extension.toTrafficString
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.NekoAccount
 import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.ui.mobile.main.component.SiteIcon
@@ -113,6 +114,8 @@ fun SubSettingScreen(
     onShareQRCode: (String) -> Unit,
     onShareClipboard: (String) -> Unit
 ) {
+    // A plan of the account would only come back with the next sync.
+    val account by NekoAccount.state.collectAsStateWithLifecycle()
     val subscriptions by viewModel.subsFlow.collectAsStateWithLifecycle()
     var showMenu by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
@@ -251,7 +254,7 @@ fun SubSettingScreen(
                                                 contentDescription = stringResource(R.string.acc_edit)
                                             )
                                         }
-                                        IconButton(onClick = {
+                                        if (account == null || subCache.subscription.accountPlan == null) IconButton(onClick = {
                                             if (confirmRemove) removeTarget = SubscriptionDeleteTarget(subCache.guid, subCache.subscription.remarks)
                                             else onRemoveSub(subCache.guid)
                                         }) {

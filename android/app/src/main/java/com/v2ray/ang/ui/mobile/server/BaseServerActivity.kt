@@ -95,7 +95,7 @@ abstract class BaseServerActivity : BaseComponentActivity() {
             streamSecurityOptions = stringArrayResource(R.array.streamsecurityxs).toList(),
             uTlsOptions = stringArrayResource(R.array.streamsecurity_utls).toList(),
             alpnOptions = stringArrayResource(R.array.streamsecurity_alpn).toList(),
-            browserDialerOptions = stringArrayResource(R.array.browser_dialer_mode_value).toList()
+            browserDialerOptions = stringArrayResource(R.array.browser_dialer_mode_value).zip(stringArrayResource(R.array.browser_dialer_mode)).toMap()
         )
 
     data class FieldOptions(
@@ -108,7 +108,8 @@ abstract class BaseServerActivity : BaseComponentActivity() {
         val streamSecurityOptions: List<String>,
         val uTlsOptions: List<String>,
         val alpnOptions: List<String>,
-        val browserDialerOptions: List<String>
+        /** What is stored, and how it is shown. */
+        val browserDialerOptions: Map<String, String>
     ) {
         fun headerOptionsFor(network: String): List<String>? = when (network) {
             NetworkType.TCP.type -> tcpHeaderOptions
@@ -281,9 +282,9 @@ abstract class BaseServerActivity : BaseComponentActivity() {
             if (state.network == NetworkType.WS.type || state.network == NetworkType.XHTTP.type) {
                 FormDropdownField(
                     stringResource(R.string.server_lab_browser_dialer),
-                    state.browserDialerMode,
-                    options.browserDialerOptions,
-                    { state.browserDialerMode = it }
+                    options.browserDialerOptions[state.browserDialerMode] ?: state.browserDialerMode,
+                    options.browserDialerOptions.values.toList(),
+                    { shown -> state.browserDialerMode = options.browserDialerOptions.entries.first { it.value == shown }.key }
                 )
             }
         }

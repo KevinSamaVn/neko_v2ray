@@ -26,8 +26,14 @@ object RootManager {
      */
     fun isRootAvailable(forceRefresh: Boolean = false): Boolean {
         if (!forceRefresh) cached?.let { return it }
-        val result = probe()
-        cached = result
+        var result = probe()
+        // Right after the phone starts, the root manager may not answer yet.
+        if (!result && !forceRefresh) {
+            Thread.sleep(1500)
+            result = probe()
+        }
+        // A refusal is not kept: the user may allow it a moment later.
+        cached = if (result) true else null
         return result
     }
 

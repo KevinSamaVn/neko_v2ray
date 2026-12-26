@@ -99,6 +99,9 @@ fun SubscriptionInfoPanel(info: SubscriptionSummary, modifier: Modifier = Modifi
                 }
                 if (shown.total > 0) UsageBar(shown.usedShare)
                 WebsiteRow(shown)
+                if (!shown.knowsData || !shown.knowsExpiry) {
+                    Text(stringResource(R.string.sub_panel_note), style = MaterialTheme.typography.bodySmall, color = Soft)
+                }
             }
         }
     }
@@ -117,13 +120,16 @@ private val Link = Color(0xFF0B4F94)
 private val SubscriptionSummary.usedShare: Float
     get() = if (total > 0) (used.toFloat() / total).coerceIn(0f, 1f) else 0f
 
+private val SubscriptionSummary.knowsData get() = hasUsage && total >= 0
+private val SubscriptionSummary.knowsExpiry get() = hasUsage && expire >= 0
+
 @Composable
 private fun DataStat(info: SubscriptionSummary, modifier: Modifier) = Stat(
     icon = R.drawable.ic_database_24dp,
     label = stringResource(R.string.sub_panel_data),
-    value = if (info.hasUsage) info.used.toTrafficString() else "—",
+    value = if (info.knowsData) info.used.toTrafficString() else stringResource(R.string.sub_panel_unknown),
     detail = when {
-        !info.hasUsage -> stringResource(R.string.sub_panel_unknown)
+        !info.knowsData -> ""
         info.total > 0 -> "/ ${info.total.toTrafficString()}"
         else -> "/ ${stringResource(R.string.sub_info_unlimited)}"
     },
@@ -140,18 +146,14 @@ private fun ExpiryStat(info: SubscriptionSummary, modifier: Modifier) {
         icon = R.drawable.ic_calendar_24dp,
         label = stringResource(R.string.sub_panel_expiry),
         value = when {
-            !info.hasUsage -> "—"
-            info.expire <= 0 -> stringResource(R.string.sub_panel_no_expiry)
+            !info.knowsExpiry -> stringResource(R.string.sub_panel_unknown)
+            info.expire == 0L -> stringResource(R.string.sub_panel_no_expiry)
             info.expire <= now -> stringResource(R.string.sub_panel_expired)
             daysLeft < 1 -> stringResource(R.string.sub_panel_expires_today)
             else -> stringResource(R.string.sub_panel_days_left, daysLeft)
         },
-        detail = when {
-            !info.hasUsage -> stringResource(R.string.sub_panel_unknown)
-            info.expire <= 0 -> ""
-            else -> date
-        },
-        valueColor = if (info.expire > 0 && daysLeft < 3) Alarm else Ink,
+        detail = if (info.knowsExpiry && info.expire > 0) date else "",
+        valueColor = if (info.knowsExpiry && info.expire > 0 && daysLeft < 3) Alarm else Ink,
         modifier = modifier
     )
 }
@@ -164,8 +166,9 @@ private fun Stat(@DrawableRes icon: Int, label: String, value: String, detail: S
             Icon(painterResource(icon), contentDescription = null, tint = Label, modifier = Modifier.size(20.dp))
             Text(label.uppercase(), style = MaterialTheme.typography.bodySmall, color = Label, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(value, style = MaterialTheme.typography.titleLarge, color = valueColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(detail, style = MaterialTheme.typography.bodySmall, color = Soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // "Chưa kích hoạt" has to fit in half of a narrow phone.
+        Text(value, style = MaterialTheme.typography.run { if (value.length > 12) titleMedium else titleLarge }, color = valueColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = Soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -214,7 +217,7 @@ private fun WebsiteRow(info: SubscriptionSummary) {
     ) {
         Icon(painterResource(R.drawable.ic_globe_24dp), stringResource(R.string.sub_panel_website), Modifier.size(20.dp), tint = Label)
         Text(
-            info.website.ifEmpty { stringResource(R.string.sub_panel_unknown) },
+            info.website.ifEmpty { "—" },
             style = MaterialTheme.typography.bodyMedium,
             color = if (open != null) Link else Soft,
             maxLines = 1,

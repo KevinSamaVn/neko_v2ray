@@ -23,6 +23,7 @@ object SettingsChangeManager {
         AppConfig.PREF_IS_BOOTED,
         AppConfig.PREF_HOTSPOT_REQUIRE_VPN,
         AppConfig.PREF_HOTSPOT_WIRED,
+        AppConfig.PREF_AUTO_CONNECT,
     )
 
     /**

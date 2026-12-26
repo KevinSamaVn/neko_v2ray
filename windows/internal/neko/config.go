@@ -13,7 +13,6 @@ var (
 	ErrTransport = errors.New("Kiểu truyền này chưa được hỗ trợ.")
 	ErrPlugin    = errors.New("Shadowsocks có plugin chưa được hỗ trợ.")
 	ErrInsecure  = errors.New("Link này yêu cầu bỏ qua kiểm tra chứng chỉ, Xray không còn cho phép. Hãy xin link có mã chứng chỉ (pcs).")
-	ErrPlain     = errors.New("Xray không còn cho kết nối tới máy chủ không mã hoá (thiếu TLS). Hãy xin link có TLS hoặc REALITY.")
 	ErrSpoof     = errors.New("Không dùng được Spoof SNI với máy chủ này. Tên miền mồi phải khác SNI, và máy chủ phải dùng TLS qua TCP.")
 )
 
@@ -39,7 +38,6 @@ type Settings struct {
 	AutoRecover bool     `json:"autoRecover"`
 	KeepAlive   bool     `json:"keepAlive"`
 	Boost       bool     `json:"boost"`
-	BlockQUIC   bool     `json:"blockQUIC"`
 	Fragment    bool     `json:"fragment"`
 	AutoSpoof   bool     `json:"autoSpoof"`
 	LAN         bool     `json:"lan"`
@@ -69,7 +67,7 @@ func MuxIsBetter(plain, mux int64) bool { return mux >= 0 && (plain < 0 || mux*1
 // TunnelKey changes when a running tunnel has to be built again. Other settings only concern the
 // way to the server, which can be replaced while the tunnel stays up.
 func (s Settings) TunnelKey() string {
-	key, _ := json.Marshal([]any{s.RemoteDNS, s.KeepAlive, s.Boost, s.BlockQUIC, s.LAN, s.DirectApps})
+	key, _ := json.Marshal([]any{s.RemoteDNS, s.KeepAlive, s.Boost, s.LAN, s.DirectApps})
 	return string(key)
 }
 
@@ -88,9 +86,6 @@ func TunnelConfig(servers []Server, s Settings, tun bool) (string, error) {
 		rules = append(rules, object{"inboundTag": []string{"tun"}, "process": s.DirectApps, "outboundTag": "direct"})
 	}
 	rules = append(rules, object{"inboundTag": []string{"tun"}, "port": "53", "outboundTag": "dns-out"})
-	if s.BlockQUIC {
-		rules = append(rules, object{"network": "udp", "port": "443", "outboundTag": "block"})
-	}
 	// Named even though it is the first outbound: while it is being replaced, nothing may pass elsewhere.
 	routing, rest := object{"domainStrategy": "AsIs"}, object{"network": "tcp,udp"}
 	if len(servers) > 1 {

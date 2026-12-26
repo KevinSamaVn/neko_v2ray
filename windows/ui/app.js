@@ -2,7 +2,7 @@
 const lang = document.documentElement.lang === 'en' ? 'en' : 'vi';
 const t = (text, ...values) => { let i = 0; return ((lang === 'en' && EN[text]) || text).replace(/%s/g, () => values[i++]); };
 const PRESET = 'www.speedtest.net';
-let S = null, view = 'home', filter = '', group = '', traffic = null, measuring = 0, tuned = '', logs = '';
+let S = null, view = 'home', filter = '', group = '', traffic = null, measuring = 0, tuned = '', logs = { errors: [], usual: [] };
 
 // ---- the program behind the window
 const waiting = new Map(); let calls = 0;
@@ -22,11 +22,13 @@ window.neko = {
         if (S.status === 'on') play(S.message ? 'error' : was === 'connecting' ? 'connect' : 'success');
         if (S.status === 'off') { play(S.message ? 'error' : 'disconnect'); traffic = null; }
       }
-      draw();
+      if (orders && orders.user !== S.account?.user) orders = null;
+      draw(); offerUpdate();
     } else if (name === 'traffic') { traffic = data; drawTraffic(); }
+    else if (name === 'download') neko.download?.(data);
     else if (name === 'delay' && S) {
       const server = S.servers.find(s => s.id === data.id);
-      if (server) { server.delay = data.delay; draw(); }
+      if (server) { server.delay = data.delay; drawSoon(); }
     }
   },
 };
@@ -53,7 +55,7 @@ function toast(text) {
 function h(tag, props, ...children) {
   const e = document.createElement(tag);
   for (const [key, value] of Object.entries(props || {})) {
-    if (key.startsWith('on')) e[key] = value;
+    if (key.startsWith('on')) { e[key] = value; (e.handlers ||= []).push(key); }
     else if (key === 'value' || key === 'checked' || key === 'disabled') e[key] = value;
     else if (value !== false && value != null) e.setAttribute(key, value);
   }
@@ -73,25 +75,40 @@ const mask = address => {
 const shared = () => { const ids = S.settings.together || []; return ids.length > 1 && ids.includes(S.selected) ? ids : []; };
 const live = () => S.status === 'on' || S.status === 'recovering';
 
+/** Makes the page like the new one but keeps what is there, so that changes can move and typing goes on. */
+function morph(old, now) {
+  if (old.nodeType !== now.nodeType || old.nodeName !== now.nodeName || old.nodeName === 'CANVAS' || old.className?.split(' ')[0] !== now.className?.split(' ')[0]) return old.replaceWith(now);
+  if (old.nodeType === 3) { if (old.data !== now.data) old.data = now.data; return; }
+  for (const { name } of [...old.attributes]) if (!now.hasAttribute(name)) old.removeAttribute(name);
+  for (const { name, value } of now.attributes) if (old.getAttribute(name) !== value) old.setAttribute(name, value);
+  for (const name of old.handlers || []) old[name] = null;
+  for (const name of now.handlers || []) old[name] = now[name];
+  old.handlers = now.handlers;
+  for (const name of ['value', 'checked', 'disabled']) if (name in now && old[name] !== now[name] && !(name === 'value' && old === document.activeElement)) old[name] = now[name];
+  const mine = [...old.childNodes], theirs = [...now.childNodes];
+  theirs.forEach((child, i) => mine[i] ? morph(mine[i], child) : old.append(child));
+  mine.slice(theirs.length).forEach(child => child.remove());
+}
+let drawn = '', drawing = 0;
+// Many results at once are drawn once.
+const drawSoon = () => { drawing ||= requestAnimationFrame(() => { drawing = 0; draw(); }); };
 function draw() {
   if (!S) return;
   const root = document.documentElement.style;
   root.setProperty('--veil', document.getElementById('picture').style.backgroundImage ? S.settings.veil / 100 : 1);
   const page = document.getElementById('page');
-  const typing = document.activeElement?.dataset?.keep, at = document.activeElement?.selectionStart;
-  const scroll = page.querySelector('.list')?.scrollTop, top = page.scrollTop;
-  document.getElementById('tabs').replaceChildren(...[['home', 'Máy chủ'], ['settings', 'Cài đặt'], ['log', 'Nhật ký']].map(([id, name]) =>
+  document.getElementById('tabs').replaceChildren(...[['home', 'Máy chủ'], ['settings', 'Cài đặt']].map(([id, name]) =>
     h('button', { class: 'chip ' + (view === id ? '' : 'plain'), 'aria-current': view === id ? 'page' : null, onclick: () => go(id) }, t(name))),
     h('button', { class: 'chip plain', 'data-tour': 'help', 'aria-label': t('Xem lại hướng dẫn'), title: t('Xem lại hướng dẫn'), onclick: showGuide }, '?'));
-  page.replaceChildren(view === 'home' ? home() : view === 'settings' ? settings() : log());
-  page.scrollTop = top;
-  const list = page.querySelector('.list'); if (list && scroll) list.scrollTop = scroll;
-  if (typing) { const field = page.querySelector(`[data-keep="${typing}"]`); field?.focus(); if (at != null) field?.setSelectionRange?.(at, at); }
+  const now = view === 'home' ? home() : view === 'settings' ? settings() : log();
+  if (drawn === view && page.firstChild) morph(page.firstChild, now);
+  else { drawn = view; now.classList.add('enter'); now.addEventListener('animationend', e => e.target === now && now.classList.remove('enter')); page.replaceChildren(now); }
   drawTraffic(); guideIfDue();
 }
 async function go(id) {
-  play('open'); view = id; draw(); document.getElementById('page').scrollTop = 0;
-  if (id === 'log') { logs = await call('logs'); draw(); }
+  play('select'); view = id; draw(); document.getElementById('page').scrollTop = 0;
+  if (id === 'log') readLog();
+  if (id === 'settings' && S.account && !S.account.ended) loadOrders();
 }
 
 // ---- servers
@@ -110,21 +127,27 @@ function home() {
         h('button', { class: 'chip ' + (group === s.id ? '' : 'plain'), onclick: () => { play('select'); group = s.id; draw(); } }, s.name))),
       plan && usagePanel(plan),
       h('div', { class: 'list' }, servers.length ? servers.map(row) : S.servers.length ? h('p', { class: 'soft' }, t('Không tìm thấy máy chủ nào.')) :
-        h('div', { class: 'box empty' }, h('img', { src: LOGO, alt: '' }), h('p', { class: 'name' }, t('Chưa có máy chủ nào.')), button('Đăng nhập Neko', signIn), button('Thêm máy chủ', add, 'sky')))),
+        h('div', { class: 'box empty' }, h('button', { class: 'floating', 'aria-label': 'Neko', onclick: e => { play('select'); pop(e.currentTarget); } }, h('img', { src: LOGO, alt: '' })), h('p', { class: 'name' }, t('Chưa có máy chủ nào.')), button('Đăng nhập Neko', signIn), button('Thêm máy chủ', add, 'sky')))),
     h('aside', { class: 'box panel' },
       h('div', { class: 'box cat ' + (S.status === 'on' ? 'live' : '') }, h('img', { src: LOGO, alt: '' })),
       h('div', { class: 'status ' + (S.status === 'on' ? 'good' : S.status === 'recovering' ? 'bad' : '') }, t({ off: 'CHƯA KẾT NỐI', connecting: 'ĐANG KẾT NỐI…', on: 'ĐÃ KẾT NỐI', recovering: 'ĐANG KHÔI PHỤC…', stopping: 'ĐANG NGẮT…' }[S.status])),
       h('div', { class: 'line soft', style: 'text-align:center' }, shared().length ? t('Gộp tốc độ: %s máy chủ', shared().length) : current ? current.name : t('Hãy thêm máy chủ để bắt đầu.')),
       S.message && h('div', { class: 'bad', style: 'font-size:19px' }, explain({ message: S.message })),
+      h('div', { class: 'rates', id: 'rates' }),
+      h('div', { class: 'keys' }, button(measuring ? 'Đang đo…' : 'ĐO TRỄ', () => measure([S.selected]), 'sky', { disabled: measuring > 0 || !current }),
+        button('Nhật ký', () => go('log'), 'plain'),
+        h('button', { class: 'b plain', 'aria-label': t('Hiệu ứng âm thanh'), title: t('Hiệu ứng âm thanh'), 'aria-pressed': String(S.settings.sounds), onclick: async () => { play('toggle_off'); await save({ sounds: !S.settings.sounds }); play('toggle_on'); } }, pixelIcon('snd'))),
       button(live() ? 'NGẮT' : 'KẾT NỐI', () => attempt(live() ? 'disconnect' : 'connect'), 'big ' + (live() ? 'pink' : ''), { disabled: !live() && S.status !== 'off' }),
-      button(measuring ? 'Đang đo…' : 'ĐO TRỄ', () => measure([S.selected]), 'sky', { disabled: measuring > 0 || !current }),
-      h('div', { class: 'rates', id: 'rates' })));
+    ));
 }
 function drawTraffic() {
   const box = document.getElementById('rates'); if (!box) return;
   const n = traffic || { up: 0, down: 0, sent: 0, received: 0 };
-  box.replaceChildren(h('div', {}, h('b', {}, '↓ ' + size(n.down) + '/s'), h('span', { class: 'soft' }, size(n.received))),
-    h('div', {}, h('b', {}, '↑ ' + size(n.up) + '/s'), h('span', { class: 'soft' }, size(n.sent))));
+  const seconds = live() && S.since > 0 ? Math.max(0, Math.floor((Date.now() - S.since) / 1000)) : 0, two = n => String(n).padStart(2, '0');
+  const cell = (name, value, detail, kind) => h('div', { class: kind }, h('small', {}, t(name)), h('b', {}, value), h('small', {}, detail));
+  const now = [cell('Thời gian', (seconds >= 3600 ? Math.floor(seconds / 3600) + ':' : '') + two(Math.floor(seconds % 3600 / 60)) + ':' + two(seconds % 60), seconds ? new Date(S.since).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }) : '', 'time'),
+    cell('↓ Tải xuống', size(n.down) + '/s', size(n.received), 'down'), cell('↑ Tải lên', size(n.up) + '/s', size(n.sent), 'up')];
+  if (box.children.length) now.forEach((c, i) => morph(box.children[i], c)); else box.replaceChildren(...now);
 }
 function row(s) {
   const chosen = s.id === S.selected;
@@ -135,31 +158,32 @@ function row(s) {
   h('div', { class: 'main' },
     h('div', { class: 'line name' }, s.name),
     h('div', { class: 'line soft' }, mask(s.address) + ' : ' + s.port),
-    h('div', { class: 'line accent' }, s.summary, s.decoy && h('span', { class: 'tag' }, 'SPOOF SNI'), (S.settings.together || []).includes(s.id) && h('span', { class: 'tag' }, t('GỘP')))),
+    h('div', { class: 'line accent' }, s.summary, s.decoy && h('span', { class: 'tag' }, 'SPOOF SNI'), s.plain && h('span', { class: 'tag plaintag', title: t('Không có mã hoá') }, 'N.T/E'), (S.settings.together || []).includes(s.id) && h('span', { class: 'tag' }, t('GỘP')))),
   delayTag(s.delay),
   h('button', { class: 'more', 'aria-label': t('Thêm lựa chọn'), onclick: e => { e.stopPropagation(); play('open'); menu(s); } }, '⋮'));
 }
 /** Data allowance and expiry of a subscription, light in both themes so that it is not taken for a server. */
 function usagePanel(s) {
-  const known = s.used || s.total || s.expires, share = s.total ? Math.min(1, s.used / s.total) : 0, left = Math.floor((s.expires - Date.now() / 1000) / 86400);
+  const share = s.total > 0 ? Math.min(1, s.used / s.total) : 0, left = Math.floor((s.expires - Date.now() / 1000) / 86400);
   const stat = (name, value, detail, alarm) => h('div', {}, h('div', { class: 'label' }, t(name)), h('div', { class: 'value line' + (alarm ? ' alarm' : '') }, value), h('div', { class: 'line' }, detail));
   let site = ''; try { site = new URL(s.url).host; } catch { /* no website */ }
   return h('div', { class: 'box usage' },
-    stat('DUNG LƯỢNG', known ? size(s.used) : '—', !known ? t('Chưa có thông tin') : '/ ' + (s.total ? size(s.total) : t('Không giới hạn')), share >= .9),
-    stat('HẠN DÙNG', !known ? '—' : !s.expires ? t('Không hết hạn') : left < 0 ? t('Đã hết hạn') : left < 1 ? t('Hết hạn hôm nay') : t('Còn %s ngày', left),
-      !known ? t('Chưa có thông tin') : s.expires ? new Date(s.expires * 1000).toLocaleDateString(lang) : '', s.expires && left < 3),
+    stat('DUNG LƯỢNG', s.total < 0 && !s.used ? t('Hem biết nữa') : size(s.used), s.total < 0 ? '' : '/ ' + (s.total ? size(s.total) : t('Không giới hạn')), share >= .9),
+    stat('HẠN DÙNG', s.expires < 0 ? t('Hem biết nữa') : !s.expires ? t('Chưa kích hoạt') : left < 0 ? t('Đã hết hạn') : left < 1 ? t('Hết hạn hôm nay') : t('Còn %s ngày', left),
+      s.expires > 0 ? new Date(s.expires * 1000).toLocaleDateString(lang) : '', s.expires > 0 && left < 3),
+    (s.total < 0 || s.expires < 0) && h('div', { class: 'note unknown' }, t('Neko hong đọc được thông tin của link này :(')),
     s.total > 0 && h('div', { class: 'blocks', role: 'img', 'aria-label': Math.round(share * 100) + '%' }, Array.from({ length: 20 }, (_, i) =>
       h('i', { class: i < share * 20 && (i === 0 || i + .5 < share * 20) ? share >= .9 ? 'alarm' : share >= .7 ? 'gold' : 'full' : '' }))),
     site && h('button', { class: 'line site', onclick: () => { play('tap'); attempt('site', s.id); } }, site));
 }
-async function measure(ids) { measuring++; draw(); await attempt('measure', ids); measuring--; play('success'); draw(); }
+async function measure(ids) { measuring++; play('test'); draw(); await attempt('measure', ids); measuring--; play('success'); draw(); }
 
 // ---- dialogs
 function open(...content) {
   const d = document.getElementById('dialog');
   d.replaceChildren(h('div', { class: 'box form' }, ...content));
   d.onclick = e => { if (e.target === d) d.close(); };
-  if (!d.open) d.showModal();
+  if (!d.open) { d.showModal(); d.onclose = () => { play('close'); offerUpdate(); }; }
 }
 const close = () => document.getElementById('dialog').close();
 const cancel = () => button('Đóng', close, 'plain');
@@ -239,7 +263,7 @@ function signIn() {
     try {
       const r = await call('signIn', { username: user.value.trim(), password: password.value, otp: otpBox.hidden ? '' : otp.value.trim() });
       if (r.otp) { problem.textContent = otpBox.hidden ? '' : r.message; otpBox.hidden = false; otp.value = ''; otp.focus(); }
-      else { play('success'); close(); toast(r.plans ? t('Đã đăng nhập. Tài khoản có %s gói còn hạn.', r.plans) : t('Đã đăng nhập. Tài khoản chưa có gói nào còn hạn.')); }
+      else { play('success'); close(); toast(r.plans ? t('Đã đăng nhập và đồng bộ %s gói còn hạn.', r.plans) : t('Đã đăng nhập. Tài khoản chưa có gói nào còn hạn.')); }
     } catch (error) {
       play('error');
       // Signed in, but the plans could not be fetched yet: the app tries again by itself.
@@ -247,7 +271,7 @@ function signIn() {
     }
     ok.disabled = false;
   });
-  open(h('form', { class: 'form', onsubmit: e => { e.preventDefault(); if (!ok.disabled) ok.click(); } }, h('h2', {}, t('Đăng nhập Neko')), h('p', { class: 'soft' }, t('Dùng tài khoản của you.nekovpn.org. App tự thêm mọi gói còn hạn và không lưu mật khẩu.')),
+  open(h('form', { class: 'form', onsubmit: e => { e.preventDefault(); if (!ok.disabled) ok.click(); } }, h('h2', {}, t('Đăng nhập Neko')), h('p', { class: 'soft' }, t('Dùng tài khoản của you.nekovpn.org. App tự thêm các gói còn hạn của bạn. App không lưu mật khẩu.')),
     userBox, passwordBox, otpBox, problem, h('button', { hidden: '', type: 'submit' }),
     h('button', { class: 'accent link', type: 'button', onclick: () => attempt('portal') }, t('Tạo tài khoản hoặc quên mật khẩu')), h('div', { class: 'buttons' }, cancel(), ok)));
   (user.value ? password : user).focus();
@@ -292,13 +316,14 @@ function avatar(a) {
 const WHY = { expired: 'Hết hạn', disabled: 'đang bị tạm khóa, hãy nhắn Admin', gone: 'không còn trên hệ thống', empty: 'đơn hàng không ghi UUID, hãy nhắn Admin' };
 function account() {
   const a = S.account;
-  if (!a) return h('div', { class: 'row' }, caption('Chưa đăng nhập', t('Đăng nhập để app tự thêm và cập nhật các gói của bạn. Không bắt buộc.')), button('Đăng nhập', signIn));
+  if (!a) return h('div', { class: 'row' }, caption('Chưa đăng nhập', t('Đăng nhập để xem đơn hàng và tự thêm gói của bạn vào app. Không bắt buộc.')), button('Đăng nhập', signIn));
   const when = new Date(a.synced), detail = a.ended ? t('Phiên đăng nhập đã hết hạn, hãy đăng nhập lại.') : a.message ? explain(a) : when.getFullYear() > 2000 ? t('Đồng bộ lúc %s', when.toLocaleString(lang)) : '';
   const plans = S.subscriptions.filter(s => s.plan), unusable = a.unusable || [];
-  return h('div', {}, h('div', { class: 'who' }, avatar(a), h('div', {}, h('div', { class: 'line' }, a.name === a.user ? a.user : `${a.name} (${a.user})`), h('small', { class: a.ended || a.message ? 'bad' : 'note' }, detail))),
-    !a.ended && (plans.length ? plans.map(s => h('div', { class: 'plan' }, h('div', { class: 'line' }, s.name), h('small', { class: 'note' }, usage(s)))) : h('p', { class: 'soft' }, t('Tài khoản chưa có gói nào còn hạn.'))),
+  return h('div', {}, h('div', { class: 'who' }, a.ended || !a.seed ? avatar(a) : h('button', { class: 'face', 'aria-label': t('Xem avatar'), title: t('Xem avatar'), onclick: () => { play('open'); showAvatar(); } }, avatar(a)), h('div', {}, h('div', { class: 'line' }, a.name === a.user ? a.user : `${a.name} (${a.user})`), h('small', { class: a.ended || a.message ? 'bad' : 'note' }, detail)), !a.ended && button('✎ Đổi avatar', () => { play('open'); changeAvatar(); }, 'sky')),
+    !a.ended && (plans.length ? plans.map(s => h('div', { class: 'plan' }, h('div', { class: 'line' }, s.name), h('small', { class: 'note' }, usage(s)))) : h('p', { class: 'soft' }, t('Chưa có gói nào đang chạy.'))),
     !a.ended && unusable.length > 0 && h('div', { class: 'plan' }, h('small', { class: 'note' }, t('Không dùng được')), unusable.map(p => h('small', { class: 'note', style: 'display:block' }, `${p.name}: ${t(WHY[p.why] || WHY.gone)}`))),
-    h('div', { class: 'buttons', style: 'margin-top:8px' }, a.ended ? button('Đăng nhập lại', signIn) : button('Đồng bộ', sync, 'sky', { disabled: measuring > 0 }), button('Đăng xuất', signOut, 'pink')));
+    h('div', { class: 'buttons', style: 'margin-top:8px' }, a.ended ? button('Đăng nhập lại', signIn) : button('Đồng bộ', sync, 'sky', { disabled: measuring > 0 }), button('Đăng xuất', signOut, 'pink')),
+    !a.ended && h('h3', {}, t('Đơn hàng')), !a.ended && ordersPanel());
 }
 function edit(s) {
   const fields = {}, copyOf = structuredClone(s); copyOf.options ||= {};
@@ -362,8 +387,7 @@ function settings() {
       h('div', { class: 'row', 'data-tour': 'together' }, caption('Gộp tốc độ', shared().length ? t('Đang gộp %s máy chủ.', shared().length) : t('Dùng nhiều máy chủ cùng lúc để tải nhanh hơn.')), button('Chọn', together, 'sky', { disabled: S.servers.length < 2 })),
       setting('autoRecover', 'Tự nối lại', 'Khi VPN báo đã kết nối nhưng không vào được mạng, app tự khôi phục mà không tắt VPN.'),
       setting('keepAlive', 'Giữ kết nối lâu dài', 'Giữ các kết nối đang chờ, ít bị ngắt khi nhắn tin và gọi điện.'),
-      setting('boost', 'Tăng tốc tải và DNS', 'Bộ đệm lớn hơn và trả lời ngay tên miền đã biết.'),
-      setting('blockQUIC', 'Chặn QUIC (UDP 443)', 'Nên thử khi YouTube hoặc Facebook chậm.')),
+      setting('boost', 'Tăng tốc tải và DNS', 'Bộ đệm lớn hơn và trả lời ngay tên miền đã biết.')),
     section('KHỞI ĐỘNG',
       toggle('Mở cùng Windows', 'App tự mở ẩn ở khay hệ thống khi bạn đăng nhập.', S.autostart, v => attempt('autostart', v)),
       setting('autoConnect', 'Tự kết nối khi mở app', 'Dùng máy chủ đang chọn.')),
@@ -387,9 +411,10 @@ function settings() {
       hasPicture() && h('label', {}, t('Độ phủ nền'), h('input', { type: 'range', min: 0, max: 90, value: S.settings.veil,
         oninput: e => document.documentElement.style.setProperty('--veil', e.target.value / 100), onchange: e => save({ veil: Number(e.target.value) }) }))),
     section('GIỚI THIỆU', h('p', {}, 'Neko V2ray made by Tnvan & Opus.'), h('p', { class: 'soft' }, `Neko v2ray ${S.version} · Xray-core ${S.core}`),
-      h('button', { class: 'accent', 'data-tour': 'site', style: 'text-decoration:underline', onclick: () => attempt('website') }, 'nekovpn.org')));
+      h('button', { class: 'accent', 'data-tour': 'site', style: 'text-decoration:underline', onclick: () => attempt('website') }, 'nekovpn.org')),
+    section('GHI CÔNG', h('div', { class: 'credits' }, [['Husky', 'Spoof SNI'], ['Tnvan', 'Neko v2ray'], ['Opus', 'Neko v2ray'], ['carlelieser', 'Chia sẻ hotspot (shizzi)'], ['2dust', 'v2rayNG'], ['40hara']].map(([name, part]) => h('span', {}, '★ ' + name, part && h('small', {}, ' ' + t(part)))))));
 }
-const usage = s => [s.used || s.total ? size(s.used) + (s.total ? ' / ' + size(s.total) : '') : '', s.expires ? t('Hết hạn %s', new Date(s.expires * 1000).toLocaleDateString(lang)) : ''].filter(Boolean).join(' · ');
+const usage = s => s.total < 0 && s.expires < 0 ? t('Hem biết nữa') : [s.used || s.total > 0 ? size(s.used) + (s.total > 0 ? ' / ' + size(s.total) : '') : '', s.expires > 0 ? t('Hết hạn %s', new Date(s.expires * 1000).toLocaleDateString(lang)) : s.expires ? '' : t('Chưa kích hoạt')].filter(Boolean).join(' · ');
 async function tune() {
   measuring++; tuned = t('Đang đo…'); draw();
   try {
@@ -428,13 +453,16 @@ function linkPicture() {
   field.focus();
 }
 
-function log() {
-  return h('div', { class: 'box', style: 'display:grid;gap:12px' },
-    h('p', { class: 'bad' }, t('Nhật ký có thể chứa tên trang web và địa chỉ máy chủ. Hãy xoá trước khi gửi cho người khác.')),
-    h('div', { class: 'buttons' }, button('Tải lại', async () => { logs = await call('logs'); draw(); }, 'sky'), button('Chép', () => copy(logs))),
-    h('pre', {}, logs || t('Chưa có nhật ký.')));
-}
+setInterval(() => { if (S && live() && !document.hidden) drawTraffic(); }, 1000);
+// A tick for every stretch that is scrolled.
+let tickAt = 0;
+addEventListener('scroll', e => {
+  const box = e.target; if (!(box instanceof Element)) return;
+  if (box.tickTop == null) box.tickTop = 0;
+  if (Math.abs(box.scrollTop - box.tickTop) < 220 || e.timeStamp - tickAt < 90) return;
+  box.tickTop = box.scrollTop; tickAt = e.timeStamp; play('scroll');
+}, { capture: true, passive: true });
 
-addEventListener('load', async () => { S = await call('state'); draw(); showPicture(await call('picture')); });
+addEventListener('load', async () => { S = await call('state'); draw(); showPicture(await call('picture')); offerUpdate(); });
 addEventListener('focus', () => { if (S) { guideIfDue(); call('syncIfOld').catch(() => {}); } });
 addEventListener('pointerdown', () => S && setTimeout(guideIfDue));

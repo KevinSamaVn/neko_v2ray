@@ -30,6 +30,8 @@ data class MainUiState(
     val isTesting: Boolean = false,
     val status: MainStatus = MainStatus.Disconnected,
     val speed: Speed = Speed(),
+    /** On the clock of SystemClock.elapsedRealtime(), 0 until the service told it. */
+    val connectedAt: Long = 0,
     val searchQuery: String = "",
     val locateTarget: LocateTarget? = null,
     val confirmRemove: Boolean = false,
@@ -90,7 +92,7 @@ sealed class MainServiceEvent {
     data object StateStopSuccess : MainServiceEvent()
     data object Reconnecting : MainServiceEvent()
     data object Reconnected : MainServiceEvent()
-    data class Traffic(val timeMs: Long, val up: Long, val down: Long) : MainServiceEvent()
+    data class Traffic(val timeMs: Long, val up: Long, val down: Long, val connectedAt: Long) : MainServiceEvent()
     data class MeasureDelayResult(val result: ConnectionTestResult, val requestId: String) : MainServiceEvent()
     data class MeasureDelayCancelled(val requestId: String) : MainServiceEvent()
     data class MeasureConfigSuccess(val result: RealPingResult, val requestId: String) : MainServiceEvent()

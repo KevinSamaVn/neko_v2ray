@@ -5,10 +5,10 @@ Cần Windows 10 hoặc 11 bản 64-bit (x64) và Microsoft Edge WebView2, Windo
 
 ## Tính năng
 
-- VLESS, VMess, Trojan, Shadowsocks qua tcp, ws, grpc, httpupgrade, xhttp; TLS và REALITY.
+- VLESS, VMess, Trojan, Shadowsocks qua tcp, ws, grpc, httpupgrade, xhttp; TLS, REALITY và cả cấu hình không mã hóa (N.T/E).
 - **Spoof SNI:** đọc `spoof` trong link, tự nhập trong mục Sửa, hoặc bật *Tự động Spoof SNI*. App dùng driver WinDivert.
   Địa chỉ `www.speedtest.net` thì tự bật, tên miền giả `www.speedtest.net`, TTL gói giả là 1.
-- **Đăng nhập Neko** (không bắt buộc): tự thêm và đồng bộ các gói của tài khoản you.nekovpn.org.
+- **Đăng nhập Neko** (không bắt buộc): xem đơn hàng, đổi avatar, tự đồng bộ gói của you.nekovpn.org thành TIKTOK, VNPT và VIETTEL.
 - **Thay Đổi Address** cho nhiều cấu hình cùng lúc, VLESS WS TLS nằm trên cùng.
 - **Neko hướng dẫn** khi mở app lần đầu; bấm **?** để xem lại.
 - Card mạng riêng (Wintun), chặn rò rỉ DNS và IPv6. Đổi máy chủ hoặc tự nối lại mà không tắt VPN.
@@ -30,7 +30,7 @@ Cần Windows 10 hoặc 11 bản 64-bit (x64) và Microsoft Edge WebView2, Windo
 Trên Linux, cần Go 1.27, git, unzip, zip và NSIS:
 
 ```bash
-VERSION=1.0.7 windows/scripts/build.sh   # ra windows/dist/
+VERSION=1.0.8 windows/scripts/build.sh   # ra windows/dist/
 cd windows && go test ./internal/...
 ```
 

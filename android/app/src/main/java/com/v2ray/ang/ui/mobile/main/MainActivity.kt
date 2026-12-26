@@ -25,7 +25,11 @@ import com.v2ray.ang.enums.PermissionType
 import com.v2ray.ang.extension.toast
 import com.v2ray.ang.handler.AddressChange
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.AppUpdate
+import com.v2ray.ang.handler.LogBook
 import com.v2ray.ang.handler.NekoAccount
+import com.v2ray.ang.ui.mobile.UpdateDialog
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SoundFx
@@ -59,6 +63,7 @@ import com.v2ray.ang.ui.mobile.server.ServerTrojanActivity
 import com.v2ray.ang.ui.mobile.server.ServerVlessActivity
 import com.v2ray.ang.ui.mobile.server.ServerVmessActivity
 import com.v2ray.ang.ui.mobile.server.ServerWireguardActivity
+import com.v2ray.ang.receiver.AutoConnectReceiver
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import com.v2ray.ang.vm.MainViewModel
@@ -117,7 +122,10 @@ open class MainActivity : HelperBaseComponentActivity() {
         mainViewModel.onAction(MainAction.Initialize)
 
         checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
-        if (savedInstanceState == null) askToRunInBackground = BackgroundPermission.shouldAsk(this)
+        if (savedInstanceState == null) {
+            askToRunInBackground = BackgroundPermission.shouldAsk(this)
+            AutoConnectReceiver.arm(applicationContext)
+        }
         handleRefreshIntent(intent)
         lifecycleScope.launch {
             // Plans of the Neko account that came or went while this screen was open.
@@ -131,6 +139,8 @@ open class MainActivity : HelperBaseComponentActivity() {
     override fun onResume() {
         super.onResume()
         NekoAccount.syncIfOld()
+        AppUpdate.checkIfOld(applicationContext)
+        lifecycleScope.launch(Dispatchers.IO) { LogBook.collect(applicationContext) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -160,6 +170,8 @@ open class MainActivity : HelperBaseComponentActivity() {
                 onDismiss = { askToRunInBackground = false }
             )
         }
+        val update by AppUpdate.found.collectAsStateWithLifecycle()
+        if (!askToRunInBackground) update?.let { UpdateDialog(it, AppUpdate::later) }
     }
 
     @Composable
@@ -168,7 +180,7 @@ open class MainActivity : HelperBaseComponentActivity() {
         onAction: (MainAction) -> Unit,
         onNavigate: (MainDestination) -> Unit
     ) {
-        MainScreen(mainViewModel, onAction, onNavigate, canShowTour = !askToRunInBackground)
+        MainScreen(mainViewModel, onAction, onNavigate, canShowTour = !askToRunInBackground && AppUpdate.found.collectAsStateWithLifecycle().value == null)
     }
 
     private fun handleMainAction(action: MainAction) {

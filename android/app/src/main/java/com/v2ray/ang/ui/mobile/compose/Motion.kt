@@ -4,7 +4,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -14,17 +16,19 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -33,11 +37,17 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
+import com.v2ray.ang.R
 import com.v2ray.ang.handler.SoundFx
-import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Quick with a small bounce: presses, knobs and things that pop in. */
 fun <T> bouncy() = spring<T>(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)
@@ -45,12 +55,21 @@ fun <T> bouncy() = spring<T>(dampingRatio = 0.55f, stiffness = Spring.StiffnessM
 /** 0 at rest, 1 while pressed. */
 @Composable
 fun InteractionSource.pressAmount(): State<Float> {
-    val pressed by collectIsPressedAsState()
-    return animateFloatAsState(
-        targetValue = if (pressed) 1f else 0f,
-        animationSpec = if (pressed) tween(50) else bouncy(),
-        label = "press"
-    )
+    val amount = remember { Animatable(0f) }
+    LaunchedEffect(this) {
+        var down: Job? = null
+        interactions.collect {
+            when (it) {
+                is PressInteraction.Press -> down = launch { amount.animateTo(1f, tween(70)) }
+                // A quick tap ends before the way down is over; it still has to be seen.
+                is PressInteraction.Release, is PressInteraction.Cancel -> launch {
+                    down?.join()
+                    amount.animateTo(0f, bouncy())
+                }
+            }
+        }
+    }
+    return amount.asState()
 }
 
 /** Rows drop in one after the other when their screen opens. Runs once, not again while scrolling. */
@@ -69,8 +88,10 @@ fun Modifier.dropIn(index: Int, enabled: Boolean = true): Modifier = composed {
     }
 }
 
-/** Dialogs pop up like a speech bubble in a game. */
+/** Dialogs pop up like a speech bubble in a game. The window itself plays the way out. */
 fun Modifier.popIn(): Modifier = composed {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    LaunchedEffect(window) { window?.setWindowAnimations(R.style.DialogAnimation) }
     val shown = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         SoundFx.play(SoundFx.Sound.Open)
@@ -94,6 +115,35 @@ fun Foldable(expanded: Boolean, content: @Composable () -> Unit) {
     ) { content() }
 }
 
+/**
+ * Something that hovers: it rises and sinks without a stop and leans a little, above a shadow and among
+ * twinkling pixels. All of it is drawn, so that nothing is measured or composed again while it moves.
+ */
+fun Modifier.floating(): Modifier = composed {
+    val time = rememberInfiniteTransition(label = "float").animateFloat(0f, 1f, infiniteRepeatable(tween(3600, easing = LinearEasing)), label = "float")
+    val shadow = LocalPixelColors.current.ink
+    drawBehind {
+        val turn = 2 * PI.toFloat() * time.value
+        val low = (sin(turn) + 1) / 2
+        val wide = size.width * (0.5f + 0.18f * low)
+        drawOval(shadow, Offset(center.x - wide / 2, size.height + 14.dp.toPx()), Size(wide, 8.dp.toPx()), alpha = 0.12f + 0.16f * low)
+        repeat(10) { i ->
+            // Each rises on its own way beside the picture and lights up in the middle of it.
+            val way = (time.value + i * 0.37f) % 1f
+            val side = if (i % 2 == 0) -1 else 1
+            val x = center.x + side * size.width * (0.56f + 0.05f * (i * 3 % 5)) + sin(turn + i) * 5.dp.toPx()
+            val y = size.height * (1.02f - 1.05f * way)
+            val light = sin(PI.toFloat() * way)
+            val pixel = (if (i % 3 == 0) 6 else 4).dp.toPx() * (0.5f + 0.5f * light)
+            drawRect(SparkColors[i % SparkColors.size], Offset(x - pixel / 2, y - pixel / 2), Size(pixel, pixel), alpha = light)
+        }
+    }.graphicsLayer {
+        val turn = 2 * PI.toFloat() * time.value
+        translationY = sin(turn) * 9.dp.toPx()
+        rotationZ = cos(turn) * 1.6f
+    }
+}
+
 /** The current frame of a sprite; few frames per second, so that it costs next to nothing. */
 @Composable
 fun spriteFrame(vararg frameMillis: Long): Int {
@@ -111,14 +161,22 @@ private val SparkColors = listOf(Color(0xFFFFD34D), Color(0xFFFF9CC2), Color(0xF
 
 /** Throws square sparks out of the element each time [trigger] turns true. */
 fun Modifier.sparks(trigger: Boolean): Modifier = composed {
-    val burst = remember { Animatable(1f) }
+    var times by remember { mutableIntStateOf(0) }
     var before by remember { mutableStateOf(trigger) }
     LaunchedEffect(trigger) {
-        if (trigger && !before) {
-            burst.snapTo(0f)
-            burst.animateTo(1f, tween(750, easing = LinearEasing))
-        }
+        if (trigger && !before) times++
         before = trigger
+    }
+    sparks(times)
+}
+
+/** Throws them each time [times] changes; 0 is rest. */
+fun Modifier.sparks(times: Int): Modifier = composed {
+    val burst = remember { Animatable(1f) }
+    LaunchedEffect(times) {
+        if (times == 0) return@LaunchedEffect
+        burst.snapTo(0f)
+        burst.animateTo(1f, tween(750, easing = LinearEasing))
     }
     drawWithContent {
         drawContent()

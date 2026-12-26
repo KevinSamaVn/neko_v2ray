@@ -178,7 +178,10 @@ fun AppNotificationHost(
                     InternalNotificationPosition.BOTTOM -> slideOutVertically(targetOffsetY = { it }) + fadeOut()
                 }
             ) {
-                if (data != null) {
+                // Keeps its text while it leaves.
+                val last = remember { arrayOf(data) }
+                if (data != null) last[0] = data
+                last[0]?.let { data ->
                     val isDark = LocalDarkTheme.current
                     val bgColor = when (data.type) {
                         AppNotificationType.NORMAL -> if (isDark) notificationNormalBgDark else notificationNormalBgLight

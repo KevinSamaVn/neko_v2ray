@@ -6,6 +6,9 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.viewModelScope
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
+import com.v2ray.ang.handler.LogBook
+import com.v2ray.ang.handler.LogGroup
+import com.v2ray.ang.handler.LogMessage
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.Dispatchers
@@ -13,8 +16,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -30,82 +33,64 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
         data class ShareLogcat(val uri: Uri, val title: String) : LogcatViewModelEvent
     }
 
-    private var allLogs: List<String> = emptyList()
+    private val _messages = MutableStateFlow<List<LogMessage>>(emptyList())
+    private val isRead = MutableStateFlow(false)
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
-    private val _filteredLogs = MutableStateFlow<List<String>>(emptyList())
-    val filteredLogs: StateFlow<List<String>> = _filteredLogs.asStateFlow()
-    val logEntries: StateFlow<List<LogcatEntry>> = filteredLogs
-        .map(::createLogcatEntries)
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** Null until the log was read. */
+    val groups: StateFlow<List<LogGroup>?> = combine(_messages, _searchQuery, isRead) { messages, query, read ->
+        val wanted = query.trim()
+        if (!read) null else LogBook.group(if (wanted.isEmpty()) messages else messages.filter { it.raw.contains(wanted, ignoreCase = true) })
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun loadLogcat() {
-        runLogcat("-d", "-v", "time", "-s", "GoLog,${AppConfig.ANG_PACKAGE},AndroidRuntime,System.err") { lines ->
-            allLogs = lines.asReversed()
-            applyFilter()
-        }
+    fun loadLogcat() = attempt {
+        _messages.value = withContext(Dispatchers.IO) { LogBook.read(app) }
+        isRead.value = true
+    }
+
+    fun clearLogcat() = attempt {
+        withContext(Dispatchers.IO) { LogBook.clear(app) }
+        _messages.value = emptyList()
     }
 
     fun copyLogcat() {
-        val all = filteredLogs.value.joinToString("\n")
-        Utils.setClipboard(app, all)
+        // The clipboard refuses anything near a megabyte.
+        Utils.setClipboard(app, LogBook.export(localizedContext, _messages.value.take(1_000)))
         toast(R.string.toast_success)
     }
 
-    fun clearLogcat() {
-        runLogcat("-c") {
-            allLogs = emptyList()
-            _filteredLogs.value = emptyList()
-        }
-    }
-
-    private fun runLogcat(vararg args: String, onSuccess: (List<String>) -> Unit) {
+    private fun attempt(block: suspend () -> Unit) {
         if (isLoading.value) return
         launchLoading {
             try {
-                val lines = withContext(Dispatchers.IO) {
-                    val process = ProcessBuilder("logcat", *args).redirectErrorStream(true).start()
-                    try {
-                        val output = process.inputStream.bufferedReader().use { it.readLines() }
-                        val status = process.waitFor()
-                        if (status != 0) throw IOException("logcat exited with status $status")
-                        output
-                    } finally {
-                        process.destroy()
-                    }
-                }
-                onSuccess(lines)
+                block()
             } catch (e: IOException) {
-                LogUtil.e(AppConfig.TAG, "Failed to run logcat ${args.first()}", e)
+                LogUtil.e(AppConfig.TAG, "Failed to run logcat", e)
                 toastError(R.string.toast_failure)
             }
         }
     }
 
+    fun fileName(): String = "NekoV2ray_log_${SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())}.txt"
+
+    fun saveLogcat(target: Uri) = attempt {
+        withContext(Dispatchers.IO) {
+            val out = app.contentResolver.openOutputStream(target, "wt") ?: throw IOException("No access to the file")
+            out.use { it.write(LogBook.export(localizedContext, _messages.value).toByteArray()) }
+        }
+        toastSuccess(R.string.log_saved)
+    }
+
     fun shareLogcat(cacheDir: File) {
         viewModelScope.launch(Dispatchers.IO) {
-            val logText = filteredLogs.value.joinToString("\n")
-
             try {
-                val shareDir = File(cacheDir, "shared_logs").apply {
-                    mkdirs()
-                }
-
+                val shareDir = File(cacheDir, "shared_logs").apply { mkdirs() }
                 shareDir.listFiles()?.forEach { it.delete() }
-
-                val timestamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
-                val logFile = File(shareDir, "NekoV2ray_logcat_$timestamp.txt")
-                logFile.writeText(logText, Charsets.UTF_8)
-
-                val uri = FileProvider.getUriForFile(
-                    app,
-                    "${app.packageName}.cache",
-                    logFile
-                )
-
+                val logFile = File(shareDir, fileName())
+                logFile.writeText(LogBook.export(localizedContext, _messages.value), Charsets.UTF_8)
+                val uri = FileProvider.getUriForFile(app, "${app.packageName}.cache", logFile)
                 _viewModelEvent.send(LogcatViewModelEvent.ShareLogcat(uri, logFile.name))
             } catch (e: Exception) {
                 LogUtil.e(AppConfig.TAG, "Failed to share Logcat", e)
@@ -116,24 +101,5 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
 
     fun filter(content: String?) {
         _searchQuery.value = content ?: ""
-        applyFilter()
     }
-
-    private fun applyFilter() {
-        val query = _searchQuery.value.trim()
-        _filteredLogs.value = if (query.isEmpty()) allLogs else allLogs.filter { it.contains(query) }
-    }
-}
-
-data class LogcatEntry(val key: String, val text: String)
-
-internal fun createLogcatEntries(logs: List<String>): List<LogcatEntry> {
-    val occurrences = HashMap<String, Int>()
-    // Identical lines are valid. Count oldest-first so filtering other lines or
-    // prepending newer entries does not change the keys of existing occurrences.
-    return logs.asReversed().map { line ->
-        val occurrence = occurrences.getOrDefault(line, 0)
-        occurrences[line] = occurrence + 1
-        LogcatEntry("$occurrence:$line", line)
-    }.asReversed()
 }

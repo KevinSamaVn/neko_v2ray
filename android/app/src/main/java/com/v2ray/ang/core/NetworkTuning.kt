@@ -31,10 +31,9 @@ object NetworkTuning {
         config = config,
         keepAlive = keepAlive(),
         boost = MmkvManager.decodeSettingsBool(AppConfig.PREF_NETWORK_BOOST, AppConfig.DEFAULT_NETWORK_BOOST),
-        blockQuic = MmkvManager.decodeSettingsBool(AppConfig.PREF_BLOCK_QUIC, false),
     )
 
-    internal fun apply(config: V2rayConfig, keepAlive: Boolean, boost: Boolean, blockQuic: Boolean) {
+    internal fun apply(config: V2rayConfig, keepAlive: Boolean, boost: Boolean) {
         val level = config.policy?.levels?.get(AppConfig.DEFAULT_LEVEL.toString())
         if (keepAlive) {
             config.getAllProxyOutbound().forEach(::keepAlive)
@@ -43,14 +42,6 @@ object NetworkTuning {
         if (boost) {
             level?.bufferSize = BUFFER_KB
             config.dns?.serveStale = true
-        }
-        if (blockQuic) {
-            // After the DNS rule, before every other one.
-            val at = config.routing.rules.indexOfFirst { it.outboundTag != "dns-out" }.takeIf { it >= 0 } ?: config.routing.rules.size
-            config.routing.rules.add(
-                at,
-                V2rayConfig.RoutingBean.RulesBean(network = "udp", port = "443", outboundTag = AppConfig.TAG_BLOCKED)
-            )
         }
     }
 

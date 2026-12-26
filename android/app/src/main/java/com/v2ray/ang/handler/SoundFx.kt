@@ -32,8 +32,8 @@ object SoundFx {
         Talk(R.raw.sfx_talk),
     }
 
-    /** The samples are already soft; this keeps them behind music and speech. */
-    private const val VOLUME = 0.55f
+    /** Keeps them behind music and speech. */
+    private const val VOLUME = 0.8f
 
     /** A tap that already made its own sound does not get the generic click as well. */
     private const val OWN_SOUND_MS = 120L
@@ -82,7 +82,8 @@ object SoundFx {
         lastPlayedAt = SystemClock.uptimeMillis()
         if (!_enabled.value || !inFront) return
         val id = ids[sound] ?: return
-        pool?.play(id, VOLUME, VOLUME, 1, 0, 1f)
+        // What sounds at every touch gets another pitch each time, or it wears out quickly.
+        pool?.play(id, VOLUME, VOLUME, 1, 0, if (sound == Sound.Tap || sound == Sound.Scroll) TALK_PITCHES.random() else 1f)
     }
 
     /** One pip of the guide's voice, at a slightly different pitch each time. Too quick ones are left out. */

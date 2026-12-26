@@ -3,25 +3,29 @@ package com.v2ray.ang.ui.mobile.main.component
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,50 +47,54 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.AppConfig
-import com.v2ray.ang.core.SpoofSni
 import com.v2ray.ang.R
-import com.v2ray.ang.handler.NekoAccount
+import com.v2ray.ang.core.SpoofSni
 import com.v2ray.ang.dto.LocateTarget
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.ServersCache
+import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.extension.isComplexType
 import com.v2ray.ang.extension.moveItem
 import com.v2ray.ang.extension.nullIfBlank
 import com.v2ray.ang.handler.AngConfigManager
+import com.v2ray.ang.handler.NekoAccount
+import com.v2ray.ang.handler.SoundFx
+import com.v2ray.ang.ui.mobile.compose.DelayTag
 import com.v2ray.ang.ui.mobile.compose.LocalPixelColors
 import com.v2ray.ang.ui.mobile.compose.PixelButton
 import com.v2ray.ang.ui.mobile.compose.PixelPanel
-import com.v2ray.ang.ui.mobile.compose.bouncy
-import com.v2ray.ang.ui.mobile.compose.dropIn
-import com.v2ray.ang.ui.mobile.compose.spriteFrame
 import com.v2ray.ang.ui.mobile.compose.PixelTag
 import com.v2ray.ang.ui.mobile.compose.ReorderableGridItem
 import com.v2ray.ang.ui.mobile.compose.ReorderableListItem
+import com.v2ray.ang.ui.mobile.compose.bouncy
 import com.v2ray.ang.ui.mobile.compose.colorConfigType
-import com.v2ray.ang.ui.mobile.compose.DelayTag
+import com.v2ray.ang.ui.mobile.compose.dropIn
+import com.v2ray.ang.ui.mobile.compose.floating
 import com.v2ray.ang.ui.mobile.compose.pixelBorder
+import com.v2ray.ang.ui.mobile.compose.sparks
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.tour.TourSpot
 import com.v2ray.ang.ui.mobile.tour.tourSpot
 import com.v2ray.ang.vm.MainViewModel
-import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -100,6 +108,7 @@ internal data class ServerRowUiModel(
     val testDelayMillis: Long,
     val subscriptionBadge: String,
     val hasSpoof: Boolean = false,
+    val isUnencrypted: Boolean = false,
 )
 
 internal data class ServerGroupUiState(
@@ -137,7 +146,19 @@ internal fun buildServerRowUiModel(
         testDelayMillis = server.testDelayMillis,
         subscriptionBadge = subscriptionRemarks.firstOrNull()?.toString().orEmpty(),
         hasSpoof = profile.security == AppConfig.TLS && !profile.spoof.isNullOrBlank() || SpoofSni.isPreset(profile),
+        isUnencrypted = isUnencrypted(profile),
     )
+}
+
+/** Neither TLS nor an encryption of its own: whoever carries the traffic can read it. */
+internal fun isUnencrypted(profile: ProfileItem): Boolean {
+    fun String?.isNone() = isNullOrBlank() || this in listOf("none", "zero", "plain")
+    return profile.security.isNone() && when (profile.configType) {
+        EConfigType.TROJAN, EConfigType.SOCKS, EConfigType.HTTP -> true
+        EConfigType.VLESS -> profile.method.isNone()
+        EConfigType.VMESS, EConfigType.SHADOWSOCKS -> !profile.method.isNullOrBlank() && profile.method.isNone()
+        else -> false
+    }
 }
 
 private fun serverProtocolDescription(profile: ProfileItem): String {
@@ -507,6 +528,7 @@ private fun ServerListItem(
                         overflow = TextOverflow.Ellipsis
                     )
                     if (row.hasSpoof) PixelTag("SPOOF", color = pixel.mint)
+                    if (row.isUnencrypted) PixelTag("N.T/E", color = pixel.gold)
                 }
                 if (doubleColumnDisplay) {
                     RowButton(R.drawable.ic_more_vert_24dp, R.string.acc_more) { actions.more(row.guid, row.profile) }
@@ -541,16 +563,30 @@ private fun EmptyServerList(onImportClipboard: () -> Unit, onSignIn: () -> Unit,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
     ) {
-        // The mascot floats up and down in small steps, like a sprite waiting for its player.
-        val step = spriteFrame(420, 220, 220, 420, 220, 220)
-        val lift by animateDpAsState(listOf(0, -3, -6, -9, -6, -3)[step].dp, tween(200), label = "float")
+        var pets by remember { mutableIntStateOf(0) }
+        val hop = remember { Animatable(1f) }
+        LaunchedEffect(pets) {
+            if (pets == 0) return@LaunchedEffect
+            hop.animateTo(1.14f, tween(90))
+            hop.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMediumLow))
+        }
         Image(
             painter = painterResource(R.drawable.neko_logo),
             contentDescription = null,
             modifier = Modifier
-                .offset { IntOffset(0, lift.roundToPx()) }
+                .padding(vertical = 20.dp)
+                .floating()
+                .sparks(pets)
+                .graphicsLayer {
+                    scaleX = hop.value
+                    scaleY = hop.value
+                }
                 .size(180.dp)
                 .border(pixelBorder())
+                .clickable(remember { MutableInteractionSource() }, indication = null) {
+                    pets++
+                    SoundFx.play(SoundFx.Sound.Select)
+                }
         )
         Text(
             stringResource(R.string.main_empty_title),
@@ -576,18 +612,3 @@ private fun EmptyServerList(onImportClipboard: () -> Unit, onSignIn: () -> Unit,
     }
 }
 
-internal suspend fun PagerState.navigateToPageOptimized(
-    targetPage: Int,
-    animateAdjacentPage: Boolean = true
-) {
-    if (pageCount <= 0) return
-    val target = targetPage.coerceIn(0, pageCount - 1)
-    val current = settledPage.coerceIn(0, pageCount - 1)
-    if (target == current) return
-
-    if (abs(target - current) == 1 && animateAdjacentPage) {
-        animateScrollToPage(target)
-    } else {
-        scrollToPage(target)
-    }
-}

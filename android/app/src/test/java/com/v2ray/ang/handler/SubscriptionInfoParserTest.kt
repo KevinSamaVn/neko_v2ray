@@ -40,7 +40,7 @@ class SubscriptionInfoParserTest {
         assertEquals(1500, info.upload)
         assertEquals(10, info.download)
         assertEquals(0, info.total)
-        assertEquals(0, info.expire)
+        assertEquals(-1, info.expire)
     }
 
     @Test

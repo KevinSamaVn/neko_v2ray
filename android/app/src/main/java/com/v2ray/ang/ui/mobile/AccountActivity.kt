@@ -1,17 +1,22 @@
 package com.v2ray.ang.ui.mobile
 
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -19,6 +24,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -28,7 +34,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -59,14 +67,23 @@ import com.v2ray.ang.vm.AccountViewModel
 class AccountActivity : BaseComponentActivity() {
     private val viewModel: AccountViewModel by viewModels()
 
+    private val avatarFile = registerForActivityResult(ActivityResultContracts.CreateDocument("image/*")) { it?.let(viewModel::writeAvatar) }
+
     @Composable
     override fun ScreenContent() {
+        var showAvatar by rememberSaveable { mutableStateOf(false) }
         val state by NekoAccount.state.collectAsStateWithLifecycle()
         val revision by NekoAccount.revision.collectAsStateWithLifecycle()
         val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
         val problem by viewModel.problem.collectAsStateWithLifecycle()
         val needOtp by viewModel.needOtp.collectAsStateWithLifecycle()
-        val plans = remember(state, revision) {
+        val orders by viewModel.orders.collectAsStateWithLifecycle()
+        val more by viewModel.more.collectAsStateWithLifecycle()
+        val ordersProblem by viewModel.ordersProblem.collectAsStateWithLifecycle()
+        val order by viewModel.order.collectAsStateWithLifecycle()
+        val orderProblem by viewModel.orderProblem.collectAsStateWithLifecycle()
+        LaunchedEffect(state?.user, state?.ended) { if (state?.ended == false) viewModel.loadOrders() }
+        val plans = remember(state, revision, isLoading) {
             MmkvManager.decodeSubscriptions().map { it.subscription }.filter { it.accountPlan != null }
         }
         AccountScreen(
@@ -80,8 +97,25 @@ class AccountActivity : BaseComponentActivity() {
             onSignIn = viewModel::signIn,
             onSync = viewModel::sync,
             onSignOut = viewModel::signOut,
-            onOpenSite = { Utils.openUri(this, BuildConfig.PORTAL_URL) }
+            onOpenSite = { Utils.openUri(this, BuildConfig.PORTAL_URL) },
+            onAvatar = { showAvatar = true },
+            onEditAvatar = viewModel::openAvatarEditor,
+            orders = { Orders(orders, more, ordersProblem, viewModel::openOrder) { viewModel.loadOrders(next = true) } }
         )
+        order?.let { OrderDialog(it, isLoading, orderProblem, viewModel::syncPlans, viewModel::closeOrder) }
+        val avatar = state?.avatar
+        if (showAvatar && avatar != null) AvatarDialog(
+            avatar = avatar,
+            onSave = { if (!viewModel.saveAvatarToGallery()) viewModel.avatarName().let { (name, _) -> avatarFile.launch(name) } },
+            onDismiss = { showAvatar = false }
+        )
+        val edit by viewModel.avatarEdit.collectAsStateWithLifecycle()
+        edit?.let {
+            AvatarEditor(
+                current = avatar, edit = it, isLoading = isLoading, onRandom = viewModel::randomCat, onDefault = viewModel::defaultCat,
+                onTry = viewModel::tryPicture, onSave = viewModel::saveAvatar, onDismiss = viewModel::closeAvatarEditor
+            )
+        }
     }
 }
 
@@ -97,7 +131,10 @@ fun AccountScreen(
     onSignIn: (user: String, password: String, otp: String) -> Unit,
     onSync: () -> Unit,
     onSignOut: (everywhere: Boolean) -> Unit,
-    onOpenSite: () -> Unit
+    onOpenSite: () -> Unit,
+    onAvatar: () -> Unit = {},
+    onEditAvatar: () -> Unit = {},
+    orders: @Composable () -> Unit = {}
 ) {
     val pixel = LocalPixelColors.current
     var signOut by rememberSaveable { mutableStateOf<Boolean?>(null) }
@@ -121,7 +158,21 @@ fun AccountScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    NekoAvatar(state, 64.dp)
+                    val avatar = state?.avatar
+                    // Bounces and sparkles when another one has come.
+                    var changes by remember { mutableIntStateOf(0) }
+                    var before by remember { mutableStateOf(avatar) }
+                    LaunchedEffect(avatar) {
+                        if (before != null && avatar != before) changes++
+                        before = avatar
+                    }
+                    val look = stringResource(R.string.avatar_view)
+                    NekoAvatar(
+                        avatar, 72.dp,
+                        Modifier
+                            .poppedBy(changes)
+                            .then(if (avatar != null) Modifier.clickable(onClickLabel = look, role = Role.Image, onClick = onAvatar) else Modifier)
+                    )
                     Column(Modifier.weight(1f)) {
                         Text(state?.name ?: stringResource(R.string.account_sign_in_neko), style = MaterialTheme.typography.titleMedium)
                         val trouble = if (state?.ended == true) stringResource(R.string.account_ended) else stateProblem
@@ -135,6 +186,13 @@ fun AccountScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = if (trouble != null) pixel.pingBad else MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (state?.ended == false) PixelButton(
+                            onClick = onEditAvatar, enabled = !isLoading, color = pixel.sky, minHeight = 40.dp,
+                            contentPadding = PaddingValues(horizontal = 10.dp), modifier = Modifier.padding(top = 6.dp)
+                        ) {
+                            Icon(painterResource(R.drawable.ic_edit_24dp), null, Modifier.size(18.dp))
+                            Text(stringResource(R.string.account_avatar))
+                        }
                     }
                 }
             }
@@ -142,6 +200,7 @@ fun AccountScreen(
             if (state != null) {
                 if (!state.ended) {
                     WideButton(stringResource(R.string.account_sync), !isLoading, onSync)
+                    orders()
                     Plans(plans, state.unusable)
                     TextButton(onClick = onOpenSite, modifier = Modifier.padding(horizontal = 8.dp)) {
                         Text(stringResource(R.string.account_open_site), color = pixel.accentText)
@@ -264,7 +323,8 @@ private fun Plans(plans: List<SubscriptionItem>, unusable: List<EndedPlan>) = Pi
                 val usage = plan.usageInfo ?: return@Column
                 val days = ((usage.expire - System.currentTimeMillis() / 1000) / 86400).toInt()
                 val expiry = when {
-                    usage.expire <= 0 -> stringResource(R.string.sub_panel_no_expiry)
+                    usage.expire < 0 -> stringResource(R.string.sub_panel_unknown)
+                    usage.expire == 0L -> stringResource(R.string.sub_panel_no_expiry)
                     days < 0 -> stringResource(R.string.sub_panel_expired)
                     days == 0 -> stringResource(R.string.sub_panel_expires_today)
                     else -> stringResource(R.string.sub_panel_days_left, days)

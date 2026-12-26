@@ -50,8 +50,8 @@ object NekoAccount {
         val unusable: List<EndedPlan> = emptyList(),
     )
 
-    /** The cat of [seed], or the picture in [file]. */
-    data class Avatar(val seed: String, val file: File? = null)
+    /** The cat of [seed], or the picture in [file], which came from [link]. [cat] is the one the account began with. */
+    data class Avatar(val seed: String, val file: File? = null, val link: String? = null, val cat: String = seed)
 
     /** Either a text of the portal or one of the app. */
     data class Problem(val text: String? = null, @StringRes val res: Int = 0)
@@ -71,6 +71,8 @@ object NekoAccount {
     private const val SYNCED = "synced"
     private const val SEED = "seed"
     private const val IMAGE = "image"
+    private const val LINK = "link"
+    private const val CAT = "cat"
     private const val UNUSABLE = "unusable"
     private const val SYNC_EVERY = 10 * 60_000L
     private const val RETRY_AFTER = 60_000L
@@ -99,7 +101,10 @@ object NekoAccount {
             name = prefs.getString(NAME, null) ?: user,
             synced = prefs.getLong(SYNCED, 0),
             ended = prefs.getString(TOKEN, null) == null,
-            avatar = prefs.getString(SEED, null)?.let { seed -> Avatar(seed, prefs.getString(IMAGE, null)?.let(::pictureFile)?.takeIf(File::exists)) },
+            avatar = prefs.getString(SEED, null)?.let { seed ->
+                val file = prefs.getString(IMAGE, null)?.let(::pictureFile)?.takeIf(File::exists)
+                Avatar(seed, file, prefs.getString(LINK, null), prefs.getString(CAT, null) ?: seed)
+            },
             unusable = prefs.getString(UNUSABLE, null)
                 ?.let { runCatching { JsonUtil.fromJson(it, Array<EndedPlan>::class.java)?.toList() }.getOrNull() }.orEmpty(),
         )
@@ -118,6 +123,8 @@ object NekoAccount {
         prefs.edit(commit = true) {
             putString(SEED, seed)
             putString(IMAGE, image)
+            putString(LINK, avatar.link?.ifBlank { null })
+            putString(CAT, avatar.cat?.ifBlank { null })
         }
         val file = image?.let(::pictureFile)
         forgetPictures(except = file)
@@ -149,6 +156,26 @@ object NekoAccount {
     }
 
     suspend fun sync(): Outcome = working { syncNow() }
+
+    /** The answer of the portal to one more question, or why there is none. */
+    suspend fun ask(path: String, body: Map<String, String>? = null): Pair<PortalAnswer?, Problem?> = withContext(Dispatchers.IO) {
+        val token = prefs.getString(TOKEN, null)?.let(TokenVault::open) ?: return@withContext null to Problem(res = R.string.account_ended)
+        val reply = NekoPortal.ask(path, token, body)
+        if (reply.kind == NekoPortal.Kind.SignedOut) signedOut()
+        if (reply.kind == NekoPortal.Kind.Ok) reply.answer to null else null to problemOf(reply)
+    }
+
+    /** Changes it on the website too. [kind] is url with a link, rand with the seed of a cat, or reset. */
+    suspend fun setAvatar(kind: String, value: String): Problem? {
+        val (answer, problem) = ask("avatar", mapOf("kind" to kind, "val" to value))
+        if (answer == null) return problem
+        val outcome = working {
+            followAvatar(answer.user?.avatar)
+            _state.value = load()
+            Outcome.Done(0, 0, 0)
+        }
+        return (outcome as? Outcome.Failed)?.problem
+    }
 
     /** For whenever the app comes to the front. */
     fun syncIfOld() {
@@ -227,20 +254,16 @@ object NekoAccount {
         val used = inUse()
         val before = MmkvManager.decodeSubscriptions()
         val changes = match(before, plans)
-        changes.remove.forEach(SettingsManager::removeSubscriptionWithDefault)
         changes.save.forEach { MmkvManager.encodeSubscription(it.guid, it.subscription) }
-        // A plan the app could not take in is told, not passed over.
-        var failed = changes.unusable
-        changes.fetch.forEach { cache ->
-            val usage = cache.subscription.usageInfo
-            if (AngConfigManager.updateConfigViaSub(cache).failureCount > 0) failed = true
-            // A link without usage headers has just wiped what the account knows.
-            else if (cache.subscription.usageInfo == null) {
-                cache.subscription.usageInfo = usage
-                MmkvManager.encodeSubscription(cache.guid, cache.subscription)
-            }
+        val missing = changes.fetch.filter { AngConfigManager.updateConfigViaSub(it).failureCount > 0 }
+        // What replaces a subscription has to be there before it goes. Until then the next sync tries again.
+        val remove = if (missing.isEmpty()) changes.remove else changes.remove.filter { guid ->
+            val old = before.first { it.guid == guid }.subscription.accountPlan
+            plans.none { it.id == old?.substringBefore('/') }
         }
-        if (changes.remove.isNotEmpty() || changes.save.isNotEmpty()) {
+        keepSelection(remove)
+        remove.forEach(SettingsManager::removeSubscriptionWithDefault)
+        if (remove.isNotEmpty() || changes.save.isNotEmpty()) {
             openPlanIfEmpty()
             _revision.update { it + 1 }
         }
@@ -253,7 +276,19 @@ object NekoAccount {
             else -> LauncherManager.restartService(AngApplication.application)
         }
         val added = changes.fetch.count { new -> new.subscription.lastUpdated > 0 && before.none { it.guid == new.guid } }
-        return Outcome.Done(plans.size, added, changes.remove.size, if (failed) Problem(res = R.string.account_not_all) else null)
+        // A plan the app could not take in is told, not passed over.
+        val problem = if (changes.unusable || missing.isNotEmpty()) Problem(res = R.string.account_not_all) else null
+        return Outcome.Done(plans.size, added, remove.size, problem)
+    }
+
+    /** The server in use may lie in a subscription that goes; the same one in another of the account takes its place. */
+    private fun keepSelection(remove: List<String>) {
+        val selected = MmkvManager.getSelectServer() ?: return
+        val profile = MmkvManager.decodeServerConfig(selected)?.takeIf { it.subscriptionId in remove } ?: return
+        val others = MmkvManager.decodeSubscriptions().filter { it.subscription.accountPlan != null && it.guid !in remove }
+            .flatMap { MmkvManager.decodeServerList(it.guid) }
+            .mapNotNull { guid -> MmkvManager.decodeServerConfig(guid)?.let { guid to it } }.toMap()
+        ProfileReplacement.findSelectedReplacement(others, selected, profile)?.let(MmkvManager::setSelectServer)
     }
 
     /** Someone who has just signed in should not come back to an empty tab next to the plans. */
@@ -267,9 +302,20 @@ object NekoAccount {
             ?.let { MmkvManager.encodeSettings(AppConfig.CACHE_SUBSCRIPTION_ID, it.guid) }
     }
 
-    private fun inUse(): ProfileItem? = MmkvManager.getSelectServer()?.let(MmkvManager::decodeServerConfig)?.copy(addedTime = 0)
+    private fun inUse(): ProfileItem? = MmkvManager.getSelectServer()?.let(MmkvManager::decodeServerConfig)?.copy(addedTime = 0, subscriptionId = "")
 
     private fun bare(url: String) = url.substringBefore('#')
+
+    /**
+     * Every group of servers (TikTok, VNPT, Viettel) becomes a subscription of its own. A plan without any server
+     * at the moment keeps what it had.
+     */
+    private fun byGroup(subscriptions: List<SubscriptionCache>, plan: PortalPlan): List<PortalPlan> {
+        val groups = plan.groups ?: return listOf(plan)
+        val known = subscriptions.mapNotNull { it.subscription.takeIf { sub -> sub.accountPlan?.startsWith("${plan.id}/") == true } }
+        if (groups.isEmpty()) return known.map { plan.copy(id = it.accountPlan, url = it.url) }.ifEmpty { listOf(plan) }
+        return groups.map { plan.copy(id = "${plan.id}/${it.key}", name = it.key?.uppercase(), url = it.url) }
+    }
 
     /** What brings the subscriptions of the account in step with its plans. */
     internal fun match(
@@ -277,8 +323,9 @@ object NekoAccount {
         plans: List<PortalPlan>,
         isValid: (String) -> Boolean = Utils::isValidSubUrl,
     ): Changes {
-        val usable = plans.filter { !it.id.isNullOrBlank() && isValid(it.url.orEmpty()) }
-        fun isKnown(sub: SubscriptionCache) = plans.any { it.id == sub.subscription.accountPlan }
+        val wanted = plans.filter { !it.id.isNullOrBlank() }.flatMap { byGroup(subscriptions, it) }
+        val usable = wanted.filter { isValid(it.url.orEmpty()) }
+        fun isKnown(sub: SubscriptionCache) = wanted.any { it.id == sub.subscription.accountPlan }
 
         // A subscription with the address of a plan is that plan, whoever added it.
         val byPlan = usable.associateWith { plan ->
@@ -290,10 +337,14 @@ object NekoAccount {
         val (own, remove) = left.partition { it.subscription.accountOwn }
         val save = own.mapTo(mutableListOf()) { SubscriptionCache(it.guid, it.subscription.copy(accountPlan = null, accountOwn = false)) }
         val fetch = mutableListOf<SubscriptionCache>()
+        val names = subscriptions.filterNot { it in remove }.mapTo(mutableSetOf()) { it.subscription.remarks }
         byPlan.forEach { (plan, known) ->
             val url = plan.url.orEmpty()
             if (known == null) {
-                val item = SubscriptionItem(remarks = plan.name?.ifBlank { null } ?: "Neko ${plan.id}", url = url, accountPlan = plan.id)
+                val base = plan.name?.ifBlank { null } ?: "Neko ${plan.id}"
+                // Someone with two plans gets "TIKTOK" and "TIKTOK 2".
+                val name = generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base $it" }.first(names::add)
+                val item = SubscriptionItem(remarks = name, url = url, accountPlan = plan.id)
                 item.usageInfo = usage(null, plan)
                 SubscriptionCache(Utils.getUuid(), item).let { save += it; fetch += it }
                 return@forEach
@@ -313,7 +364,7 @@ object NekoAccount {
             if (item.lastUpdated <= 0) fetch += cache
             if (item != old) save += cache
         }
-        return Changes(remove.map { it.guid }, save, fetch, usable.size < plans.size)
+        return Changes(remove.map { it.guid }, save, fetch, usable.size < wanted.size || wanted.isEmpty() && plans.isNotEmpty())
     }
 
     private fun usage(known: SubscriptionUsageInfo?, plan: PortalPlan) =

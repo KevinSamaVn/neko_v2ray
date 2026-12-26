@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -31,10 +32,13 @@ type Account struct {
 	Unusable []Ended `json:"unusable"`
 }
 
-// Avatar is what the website shows for the account: the pixel cat of Seed, or the picture named by Image.
+// Avatar is what the website shows for the account: the pixel cat of Seed, or the picture named by Image, which
+// lies at Link. Cat is the seed everyone starts with.
 type Avatar struct {
 	Seed  string `json:"seed"`
 	Image string `json:"image"`
+	Link  string `json:"link"`
+	Cat   string `json:"cat"`
 }
 
 // Ended is a plan the app cannot use. Why is expired, disabled, gone or empty (the order holds no UUID).
@@ -51,6 +55,14 @@ type Plan struct {
 	Expires int64  `json:"expires"`
 	Used    int64  `json:"used"`
 	Quota   int64  `json:"quota"`
+	// Groups is nil on a website that is not yet updated.
+	Groups []Group `json:"groups"`
+}
+
+// Group is the servers of one mobile plan (tiktok, vnpt, viettel) with a subscription link of their own.
+type Group struct {
+	Key string `json:"key"`
+	URL string `json:"url"`
 }
 
 // PortalAnswer is what the portal says. Plans is nil while it cannot tell, which is not "no plans".
@@ -61,11 +73,15 @@ type PortalAnswer struct {
 		Name     string `json:"name"`
 		Avatar   Avatar `json:"avatar"`
 	} `json:"user"`
-	Plans   *[]Plan `json:"plans"`
-	Ended   []Ended `json:"ended"`
-	NeedOTP bool    `json:"need_otp"`
-	Login   bool    `json:"login"`
-	Error   string  `json:"error"`
+	Plans *[]Plan `json:"plans"`
+	// Orders and Order are for the window, which shows them as they come.
+	Orders  json.RawMessage `json:"orders"`
+	More    bool            `json:"more"`
+	Order   json.RawMessage `json:"order"`
+	Ended   []Ended         `json:"ended"`
+	NeedOTP bool            `json:"need_otp"`
+	Login   bool            `json:"login"`
+	Error   string          `json:"error"`
 }
 
 // AskPortal calls the portal. The answer is there too when the portal refused with a reason.
@@ -127,11 +143,44 @@ func callPortal(ctx context.Context, method, path, token string, content io.Read
 
 func bareURL(url string) string { url, _, _ = strings.Cut(url, "#"); return url }
 
-// Match brings the subscriptions of the account in step with its plans. A subscription with the address
-// of a plan is that plan, whoever added it; what the user added stays when the plan ends. It returns
-// those whose servers have to be downloaded, and how many are gone.
-func (d *Data) Match(plans []Plan) (download []Subscription, gone int) {
+// byGroup makes a plan of every group, named TIKTOK, VNPT and VIETTEL. A plan without any server at the moment
+// keeps what it had.
+func (d *Data) byGroup(p Plan) []Plan {
+	if p.Groups == nil {
+		return []Plan{p}
+	}
+	var all []Plan
+	for _, g := range p.Groups {
+		one := p
+		one.ID, one.Name, one.URL = p.ID+"/"+g.Key, strings.ToUpper(g.Key), g.URL
+		all = append(all, one)
+	}
+	for _, s := range d.Subscriptions {
+		if len(p.Groups) == 0 && strings.HasPrefix(s.Plan, p.ID+"/") {
+			one := p
+			one.ID, one.URL = s.Plan, s.URL
+			all = append(all, one)
+		}
+	}
+	if len(all) == 0 {
+		return []Plan{p}
+	}
+	return all
+}
+
+// Match brings the subscriptions of the account in step with its plans. A subscription with the address of a
+// plan is that plan, whoever added it, and what the user added stays when the plan ends. It returns those whose
+// servers have to be downloaded, and those that are gone, see DropPlans.
+func (d *Data) Match(answered []Plan) (download []Subscription, gone []string) {
+	var plans []Plan
+	for _, p := range answered {
+		plans = append(plans, d.byGroup(p)...)
+	}
 	known := func(id string) bool { return slices.ContainsFunc(plans, func(p Plan) bool { return p.ID == id }) }
+	taken := func(name string) bool {
+		same := func(s Subscription) bool { return s.Name == name && (s.Own || s.Plan == "" || known(s.Plan)) }
+		return slices.ContainsFunc(d.Subscriptions, same) || slices.ContainsFunc(download, same)
+	}
 	for _, p := range plans {
 		if !p.Usable() {
 			continue
@@ -141,31 +190,69 @@ func (d *Data) Match(plans []Plan) (download []Subscription, gone int) {
 			at = slices.IndexFunc(d.Subscriptions, func(s Subscription) bool { return bareURL(s.URL) == bareURL(p.URL) && !known(s.Plan) })
 		}
 		if at < 0 {
-			download = append(download, Subscription{ID: NewID(), Name: p.Name, URL: p.URL, Plan: p.ID, Used: p.Used, Total: p.Quota, Expires: p.Expires})
+			// Someone with two plans gets "TIKTOK" and "TIKTOK 2".
+			name := p.Name
+			for n := 2; taken(name); n++ {
+				name = p.Name + " " + strconv.Itoa(n)
+			}
+			download = append(download, Subscription{ID: NewID(), Name: name, URL: p.URL, Plan: p.ID, Used: p.Used, Total: p.Quota, Expires: p.Expires})
 			continue
 		}
 		s := &d.Subscriptions[at]
 		s.Own = s.Own || s.Plan == ""
 		s.Plan, s.Used, s.Total, s.Expires = p.ID, p.Used, p.Quota, p.Expires
 		if bareURL(s.URL) != bareURL(p.URL) {
-			// The old address stays until the new one has brought its servers, so a failure is tried again.
+			// The old address stays until the new one has brought servers.
 			fresh := *s
 			fresh.URL = p.URL
 			download = append(download, fresh)
 		}
 	}
-	for _, s := range slices.Clone(d.Subscriptions) {
-		switch {
+	for i := range d.Subscriptions {
+		switch s := &d.Subscriptions[i]; {
 		case s.Plan == "" || known(s.Plan):
 		case s.Own:
-			at := slices.IndexFunc(d.Subscriptions, func(o Subscription) bool { return o.ID == s.ID })
-			d.Subscriptions[at].Plan, d.Subscriptions[at].Own = "", false
+			s.Plan, s.Own = "", false
 		default:
-			d.DeleteSubscription(s.ID)
-			gone++
+			gone = append(gone, s.ID)
 		}
 	}
 	return download, gone
+}
+
+// DropPlans takes subscriptions of the account away. What was chosen in them is followed to the same server in
+// another one of the account, or to one of the same name.
+func (d *Data) DropPlans(gone []string) {
+	heir := func(id string) string {
+		old := d.Server(id)
+		if old == nil || !slices.Contains(gone, old.Sub) {
+			return id
+		}
+		name := id
+		for _, s := range d.Servers {
+			at := slices.IndexFunc(d.Subscriptions, func(o Subscription) bool { return o.ID == s.Sub && o.Plan != "" })
+			if at < 0 || slices.Contains(gone, s.Sub) {
+				continue
+			}
+			if s.Same(old) {
+				return s.ID
+			}
+			if name == id && s.Name == old.Name {
+				name = s.ID
+			}
+		}
+		return name
+	}
+	d.Selected = heir(d.Selected)
+	for _, list := range []*[]string{&d.Settings.Together, &d.Settings.Mux} {
+		*list = slices.Clone(*list)
+		for i, id := range *list {
+			(*list)[i] = heir(id)
+		}
+	}
+	for _, id := range gone {
+		d.DeleteSubscription(id)
+	}
 }
 
 // Usable tells whether the app can take the plan in.
@@ -173,6 +260,7 @@ func (p Plan) Usable() bool { return p.ID != "" && strings.HasPrefix(p.URL, "htt
 
 // SignOut forgets the account and the plans that came from it.
 func (d *Data) SignOut() {
-	d.Match(nil)
+	_, gone := d.Match(nil)
+	d.DropPlans(gone)
 	d.Account = nil
 }

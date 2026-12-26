@@ -53,7 +53,7 @@ object FaviconStore {
                 try {
                     gate.withPermit { load(app, host) }
                 } catch (e: Exception) {
-                    LogUtil.w(AppConfig.TAG, "No icon for a subscription site: ${e.javaClass.simpleName}")
+                    LogUtil.i(AppConfig.TAG, "No icon for a subscription site: ${e.javaClass.simpleName}")
                 } finally {
                     busy.remove(host)
                 }

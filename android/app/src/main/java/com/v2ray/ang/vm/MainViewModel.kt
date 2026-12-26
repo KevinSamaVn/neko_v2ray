@@ -134,8 +134,8 @@ class MainViewModel(
                 AppConfig.MSG_STATE_RECONNECTED -> MainServiceEvent.Reconnected
                 AppConfig.MSG_TRAFFIC -> safeIntent
                     .serializable<LongArray>("content")
-                    ?.takeIf { it.size == 3 }
-                    ?.let { MainServiceEvent.Traffic(it[0], it[1], it[2]) }
+                    ?.takeIf { it.size == 4 }
+                    ?.let { MainServiceEvent.Traffic(it[0], it[1], it[2], it[3]) }
 
                 AppConfig.MSG_MEASURE_DELAY_RESULT -> safeIntent
                     .serializable<ConnectionTestResult>("content")
@@ -278,7 +278,7 @@ class MainViewModel(
 
             is MainServiceEvent.Traffic -> {
                 val speed = speedMeter.update(event.timeMs, event.up, event.down)
-                if (speed != null && uiState.value.isRunning) _uiState.update { it.copy(speed = speed) }
+                if (uiState.value.isRunning) _uiState.update { it.copy(speed = speed ?: it.speed, connectedAt = event.connectedAt) }
             }
 
             is MainServiceEvent.MeasureDelayResult -> {
@@ -580,7 +580,7 @@ class MainViewModel(
             used = usage?.used ?: 0,
             total = usage?.total ?: 0,
             expire = usage?.expire ?: 0,
-            hasUsage = usage != null && (usage.used > 0 || usage.total > 0 || usage.expire > 0),
+            hasUsage = usage != null && (usage.isTold || cache.subscription.accountPlan != null),
         )
     }
 
@@ -588,7 +588,8 @@ class MainViewModel(
         FaviconStore.refresh(app, groups.mapNotNull { it.info?.host })
 
     private fun resolveSelectedGroup(groups: List<GroupMapItem>): String {
-        val current = uiState.value.selectedGroupId
+        // The stored one: signing in opens a plan while this screen is behind.
+        val current = getSelectedSubscriptionId()
         val resolved = when {
             groups.isEmpty() -> ""
             groups.any { it.id == current } -> current
@@ -1126,6 +1127,7 @@ class MainViewModel(
             state.copy(
                 isRunning = running,
                 speed = if (running) state.speed else Speed(),
+                connectedAt = if (running) state.connectedAt else 0,
                 isTesting = testRequests.isTesting,
                 status = if (!clearTestingText && state.isRunning == running) state.status
                 else if (running) MainStatus.Connected else MainStatus.Disconnected

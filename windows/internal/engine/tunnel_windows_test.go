@@ -72,7 +72,7 @@ func TestTunnel(t *testing.T) {
 	}
 	defer e.Stop()
 	t.Log("started in", time.Since(began))
-	if !e.Answers(set.TestURL, 10*time.Second) || !curl(t) {
+	if e.Answers(set.TestURL, 10*time.Second) != nil || !curl(t) {
 		t.Fatal("no way through the tunnel\n" + Logs())
 	}
 	sent, received := e.Traffic()
@@ -90,7 +90,7 @@ func TestTunnel(t *testing.T) {
 
 	config2, _ := neko.ServersConfig(servers[1:2], set)
 	stopFirst()
-	if e.Answers(set.TestURL, 3*time.Second) || curl(t) {
+	if e.Answers(set.TestURL, 3*time.Second) == nil || curl(t) {
 		t.Error("something got out without the server")
 	}
 	if err := e.Replace(config2); err != nil || !curl(t) {

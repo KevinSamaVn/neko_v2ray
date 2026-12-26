@@ -44,6 +44,7 @@ var (
 	errAddress   = errors.New("Địa chỉ hoặc cổng không hợp lệ.")
 	errNewPlace  = errors.New("Hãy nhập đúng tên miền hoặc IP, không kèm https:// và cổng.")
 	errTogether  = errors.New("Hãy chọn ít nhất 2 máy chủ.")
+	errUpdate    = errors.New("Chưa tải được bản mới. Bạn có thể tải ở trang phát hành.")
 	errStart     = errors.New("Không bật được VPN. Xem Nhật ký để biết lý do.")
 )
 
@@ -63,6 +64,8 @@ type App struct {
 	message string
 	delays  map[string]int64
 	running string
+	since   time.Time
+	release *neko.Release
 	engine  engine.Engine
 	stop    context.CancelFunc
 	// portal lets one sign-in, sign-out or sync happen at a time.
@@ -81,6 +84,7 @@ func NewApp(folder string, tun bool, emit func(string, any)) *App {
 		a.message = err.Error()
 	}
 	a.data = data
+	engine.KeepErrors(a.file("errors.log"))
 	return a
 }
 
@@ -91,7 +95,9 @@ type serverView struct {
 	neko.Server
 	Summary string `json:"summary"`
 	Decoy   string `json:"decoy"`
-	Delay   *int64 `json:"delay"`
+	// Plain is set when neither TLS nor another encryption protects the traffic to the server.
+	Plain bool   `json:"plain"`
+	Delay *int64 `json:"delay"`
 }
 
 type state struct {
@@ -106,6 +112,9 @@ type state struct {
 	Core          string              `json:"core"`
 	LAN           string              `json:"lanAddress"`
 	Account       *accountView        `json:"account"`
+	// Since is when the tunnel started, in milliseconds since 1970.
+	Since  int64         `json:"since"`
+	Update *neko.Release `json:"update"`
 }
 
 func (a *App) state() state {
@@ -113,9 +122,9 @@ func (a *App) state() state {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	s := state{Servers: []serverView{}, Subscriptions: append([]neko.Subscription{}, a.data.Subscriptions...), Selected: a.data.Selected, Settings: a.data.Settings,
-		Status: a.status, Message: a.message, Autostart: autostart, Version: version, Core: engine.Version(), LAN: lan, Account: a.accountView()}
+		Status: a.status, Message: a.message, Autostart: autostart, Version: version, Core: engine.Version(), LAN: lan, Account: a.accountView(), Since: a.since.UnixMilli(), Update: a.release}
 	for _, server := range a.data.Servers {
-		view := serverView{Server: server, Summary: server.Summary(), Decoy: neko.SpoofName(&server, a.data.Settings.AutoSpoof)}
+		view := serverView{Server: server, Summary: server.Summary(), Decoy: neko.SpoofName(&server, a.data.Settings.AutoSpoof), Plain: server.Plain()}
 		if ms, ok := a.delays[server.ID]; ok {
 			view.Delay = &ms
 		}
@@ -203,19 +212,17 @@ func (a *App) start() error {
 	}
 	if err := a.engine.Start(config); err != nil {
 		engine.Note(err)
-		if !errors.Is(err, neko.ErrPlain) {
-			err = errStart
-		}
-		a.setStatus(off, err)
-		return err
+		a.setStatus(off, errStart)
+		return errStart
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a.mu.Lock()
-	a.running, a.stop = tunnelKey(servers, settings), cancel
+	a.running, a.stop, a.since = tunnelKey(servers, settings), cancel, time.Now()
 	a.mu.Unlock()
-	if a.engine.Answers(settings.TestURL, 10*time.Second) {
+	if err := a.engine.Answers(settings.TestURL, 10*time.Second); err == nil {
 		a.setStatus(on, nil)
 	} else {
+		engine.Note(err)
 		a.setStatus(on, errNoAnswer)
 	}
 	go a.watch(ctx)
@@ -268,7 +275,8 @@ func (a *App) apply() error {
 		a.setStatus(off, err)
 		return err
 	}
-	if !a.engine.Answers(settings.TestURL, 10*time.Second) {
+	if failure := a.engine.Answers(settings.TestURL, 10*time.Second); failure != nil {
+		engine.Note(failure)
 		err = errNoAnswer
 	}
 	a.setStatus(on, err)
@@ -332,12 +340,19 @@ func (a *App) watch(ctx context.Context) {
 		if err != nil || !settings.AutoRecover || !stall.Step(sent, received, now, slept) {
 			continue
 		}
-		answered := a.engine.Answers(settings.TestURL, 8*time.Second)
+		// A second try, so that one lost packet does not cut every connection of every program.
+		failure := a.engine.Answers(settings.TestURL, 8*time.Second)
+		if failure != nil && ctx.Err() == nil {
+			failure = a.engine.Answers(settings.TestURL, 8*time.Second)
+		}
 		if ctx.Err() != nil {
 			return
 		}
+		if failure != nil {
+			engine.Note(failure)
+		}
 		wasInTrouble := stall.InTrouble()
-		if stall.Finished(answered, now) {
+		if stall.Finished(failure == nil, now) {
 			if !a.recover(ctx, servers, settings) {
 				return
 			}
@@ -817,7 +832,12 @@ func (a *App) Call(method string, raw string) (any, error) {
 	case "fetchPicture":
 		return a.fetchPicture(text)
 	case "logs":
-		return engine.Logs(), nil
+		return engine.ReadLog(), nil
+	case "clearLogs":
+		engine.ClearLogs()
+		return nil, nil
+	case "saveLog":
+		return a.saveLog(text)
 	case "website":
 		return nil, browse("https://nekovpn.org")
 	case "site":
@@ -841,6 +861,25 @@ func (a *App) Call(method string, raw string) (any, error) {
 		return nil, a.signOut(text == "all")
 	case "sync":
 		return a.sync()
+	case "orders":
+		return a.orders("orders?offset=" + url.QueryEscape(text))
+	case "order":
+		return a.orders("order?id=" + url.QueryEscape(text))
+	case "setAvatar":
+		var in struct{ Kind, Val string }
+		if err := json.Unmarshal([]byte(raw), &in); err != nil {
+			return nil, err
+		}
+		return nil, a.setAvatar(in.Kind, strings.TrimSpace(in.Val))
+	case "saveAvatar":
+		return a.saveAvatar(text)
+	case "update":
+		return nil, a.installUpdate()
+	case "later":
+		a.later()
+		return nil, nil
+	case "releases":
+		return nil, browse(neko.ReleasePage)
 	case "avatar":
 		return a.avatar(), nil
 	case "syncIfOld":

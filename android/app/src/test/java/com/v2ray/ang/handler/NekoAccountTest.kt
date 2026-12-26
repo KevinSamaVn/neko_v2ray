@@ -1,5 +1,6 @@
 package com.v2ray.ang.handler
 
+import com.v2ray.ang.dto.ConfigGroup
 import com.v2ray.ang.dto.PortalPlan
 import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.dto.entities.SubscriptionItem
@@ -13,16 +14,33 @@ class NekoAccountTest {
     private fun sub(guid: String, url: String, plan: String? = null, updated: Long = 1) =
         SubscriptionCache(guid, SubscriptionItem(remarks = guid, url = url, lastUpdated = updated, accountPlan = plan))
 
-    private fun match(subs: List<SubscriptionCache>, vararg plans: PortalPlan) = NekoAccount.match(subs, plans.toList()) { it.startsWith("https://") }
+    private fun match(subs: List<SubscriptionCache>, vararg plans: PortalPlan) =
+        NekoAccount.match(subs, plans.toList()) { it.startsWith("https://") }
+
+    private fun grouped(id: String, vararg keys: String) =
+        plan(id, "https://x/$id").copy(groups = keys.map { ConfigGroup(it, it, 2, "https://x/$id/$it#n") })
 
     @Test
-    fun `adds what is missing and leaves what the user added`() {
-        val changes = match(listOf(sub("other", "https://y/Z")), plan("2-1", "https://x/B"), plan("3-1", "http://x/C"))
+    fun `adds every plan and leaves what the user added`() {
+        val changes = match(listOf(sub("other", "https://y/Z")), plan("2-1", "https://x/B"), plan("3-1", "http://x/C"), plan("4-1", "https://x/D"))
         assertTrue(changes.remove.isEmpty())
         assertTrue(changes.unusable)
-        assertEquals(listOf("2-1"), changes.save.map { it.subscription.accountPlan })
+        assertEquals(listOf("2-1", "4-1"), changes.save.map { it.subscription.accountPlan })
         assertEquals(changes.save, changes.fetch)
         assertEquals(90, changes.save[0].subscription.usageInfo?.total)
+    }
+
+    @Test
+    fun `each group becomes a subscription of its own`() {
+        val changes = match(listOf(sub("old", "https://x/1-1", "1-1")), grouped("1-1", "tiktok", "vnpt", "viettel"), grouped("2-1", "tiktok"))
+        assertEquals(listOf("TIKTOK", "VNPT", "VIETTEL", "TIKTOK 2"), changes.fetch.map { it.subscription.remarks })
+        assertEquals("1-1/vnpt" to "https://x/1-1/vnpt#n", changes.save[1].subscription.let { it.accountPlan to it.url })
+        assertEquals(listOf("old"), changes.remove)
+        val known = changes.save.onEach { it.subscription.lastUpdated = 9 }
+        assertTrue(match(known, grouped("1-1", "tiktok", "vnpt", "viettel"), grouped("2-1", "tiktok")).let { it.save.isEmpty() && it.remove.isEmpty() })
+        // No server at the moment is not the end of the plan; one group that is gone is the end of that group.
+        assertTrue(match(known, grouped("1-1"), grouped("2-1", "tiktok")).let { it.save.isEmpty() && it.fetch.isEmpty() && it.remove.isEmpty() })
+        assertEquals(listOf(known[1].guid), match(known, grouped("1-1", "tiktok", "viettel"), grouped("2-1", "tiktok")).remove)
     }
 
     @Test

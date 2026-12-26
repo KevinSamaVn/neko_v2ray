@@ -133,7 +133,7 @@ fun MainScreen(
     }
 
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.currentPage }.drop(1).collect { SoundFx.play(SoundFx.Sound.Swipe) }
+        snapshotFlow { pagerState.currentPage }.drop(1).collect { SoundFx.playAfterSilence(SoundFx.Sound.Swipe, 200) }
     }
     LaunchedEffect(drawerState) {
         snapshotFlow { drawerState.targetValue }.drop(1).collect {
@@ -275,10 +275,7 @@ fun MainScreen(
                                 modifier = Modifier.tourSpot(TourSpot.Tabs),
                                 onTabClick = { targetIndex ->
                                     scope.launch {
-                                        pagerState.navigateToPageOptimized(
-                                            targetPage = targetIndex,
-                                            animateAdjacentPage = true
-                                        )
+                                        pagerState.animateScrollToPage(targetIndex)
                                     }
                                 }
                             )
@@ -334,8 +331,10 @@ fun MainScreen(
                     displayText = if (uiState.status == MainStatus.Disconnected) stringResource(R.string.main_hint_connect) else displayText,
                     isRunning = isRunning,
                     speed = uiState.speed,
+                    connectedAt = uiState.connectedAt,
                     delayMillis = tested?.delayMillis,
                     onAction = onAction,
+                    onOpenLog = { onNavigate(MainDestination.Logcat) },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .onSizeChanged { bottomBarHeightPx = it.height }

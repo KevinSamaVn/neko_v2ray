@@ -2,7 +2,10 @@ package libv2ray
 
 import (
 	"errors"
+	"strings"
 	"testing"
+
+	coreserial "github.com/xtls/xray-core/infra/conf/serial"
 )
 
 func TestMedianDelay(t *testing.T) {
@@ -31,5 +34,16 @@ func TestAnyReachable(t *testing.T) {
 	try := func(url string) bool { return url == "good" }
 	if !anyReachable([]string{"bad", "good"}, try) || anyReachable([]string{"bad"}, try) || anyReachable(nil, try) {
 		t.Fatal("one reachable url is enough, none is an outage")
+	}
+}
+
+// patch 0010: plans over plain WebSocket on port 80, which Xray refuses by itself
+func TestUnencrypted(t *testing.T) {
+	config := `{"outbounds":[{"protocol":"vless","settings":{"address":"example.com","port":80,"id":"b831381d-6324-4d53-ad4f-8cda48b30811","encryption":"none"},"streamSettings":{"network":"ws","wsSettings":{"path":"/a","host":"example.com"}}}]}`
+	for _, allow := range []bool{false, true, false} {
+		SetAllowUnencrypted(allow)
+		if _, err := coreserial.LoadJSONConfig(strings.NewReader(config)); (err == nil) != allow {
+			t.Fatalf("allow=%v: %v", allow, err)
+		}
 	}
 }

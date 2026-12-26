@@ -2,6 +2,37 @@
 
 Các thay đổi đáng chú ý của Neko v2ray, bản mới nhất ở trên.
 
+## 1.0.8 - 2026-12-26
+
+### Android và Windows
+
+- **Báo bản mới**: app tự xem trang phát hành trên GitHub, hiện những thay đổi chính rồi cho chọn "Cập nhật ngay" hoặc
+  "Để sau". File tải về được đối chiếu mã SHA-256 trước khi cài.
+- **Đơn hàng trong app**: xem đơn, gia hạn, UUID và link như trên web.
+- **Đồng bộ theo phân loại**: mỗi loại cấu hình của tài khoản tự thành một gói đăng ký riêng, tên TIKTOK, VNPT và VIETTEL.
+- **Avatar**: chạm vào ảnh để phóng to, lưu về máy hoặc chép link. Nút Đổi avatar mở cửa sổ giống trên web: mèo ngẫu nhiên,
+  mèo mặc định hoặc link ảnh có xem thử. Trên web cũng đổi theo.
+- **Cấu hình không mã hóa** (như VLESS WebSocket cổng 80) dùng được trở lại, có nhãn N.T/E.
+- **Nhật ký** gom các dòng giống nhau, đưa lỗi lên đầu kèm nguyên nhân và cách sửa, giữ lại lỗi sau khi mở lại app, xuất
+  file `.txt` để lưu hoặc chia sẻ. Chuyện bình thường (máy chủ không trả lời khi đo, chưa bật
+  VPN) không còn bị ghi là lỗi. Nút Nhật ký nằm cạnh nút âm thanh ở màn hình chính.
+- **Thời gian kết nối** nằm chung một khung với tốc độ tải xuống và tải lên.
+- Link chưa kích hoạt hiện "Chưa kích hoạt" thay vì "Không giới hạn". Không đọc được thông tin thì hiện "Hem biết nữa".
+- Bỏ tùy chọn Chặn QUIC. Cần chặn thì thêm quy tắc định tuyến cho UDP 443 (Android).
+- Âm thanh 8-bit của bản trước, nghe êm và đều hơn. Hiệu ứng bấm nút, cuộn, menu, cửa sổ và logo mượt hơn.
+- Mục Ghi công trong phần Giới thiệu.
+
+### Android
+
+- **Dùng cùng DNS riêng tư**: không cần tắt DNS riêng tư (AdGuard, Google...) của máy khi bật VPN. Mặc định bật.
+- **Tự bật VPN khi dùng dữ liệu di động**, tự tắt khi có Wi-Fi. Mặc định bật, tắt được trong Cài đặt.
+- Biểu tượng mới cho mục Gói đăng ký.
+
+### Windows
+
+- Thử lại lần hai trước khi khôi phục kết nối, nên một gói tin bị mất không còn làm ngắt mọi ứng dụng.
+- Đo nhiều máy chủ cùng lúc không còn làm giao diện giật.
+
 ## 1.0.7 - 2026-12-25
 
 ### Android và Windows

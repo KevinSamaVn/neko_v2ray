@@ -173,7 +173,7 @@ fun MainDrawerContent(drawerState: DrawerState, onNavigate: (MainDestination) ->
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        if (item == MainDestination.Account && account != null) NekoAvatar(account, 32.dp) else Box(
+                        if (item == MainDestination.Account && account != null) NekoAvatar(account?.avatar, 32.dp) else Box(
                             Modifier
                                 .size(32.dp)
                                 .background(if (index < primaryDrawerItems.size) pixel.gold else pixel.sky),

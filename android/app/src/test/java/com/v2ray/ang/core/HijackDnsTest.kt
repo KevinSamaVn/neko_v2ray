@@ -51,4 +51,13 @@ class HijackDnsTest {
         assertEquals(listOf(direct), config.routing.rules.toList())
         assertTrue(config.outbounds.none { it.tag == "dns-out" })
     }
+
+    @Test
+    fun `private dns goes through the proxy before every other rule`() {
+        val config = config(direct)
+        CoreConfigManager.configurePrivateDns(config, balancerTag = null, enabled = true)
+        assertEquals("853" to AppConfig.TAG_PROXY, config.routing.rules.first().let { it.port to it.outboundTag })
+        CoreConfigManager.configurePrivateDns(config, balancerTag = "together", enabled = true)
+        assertEquals("together" to null, config.routing.rules.first().let { it.balancerTag to it.outboundTag })
+    }
 }

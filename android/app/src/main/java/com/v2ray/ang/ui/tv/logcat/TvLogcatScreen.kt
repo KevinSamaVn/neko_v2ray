@@ -1,5 +1,6 @@
 package com.v2ray.ang.ui.tv.logcat
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.scrollBy
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
+import com.v2ray.ang.handler.LogGroup
 import com.v2ray.ang.ui.tv.compose.TvDialogButton
 import com.v2ray.ang.ui.tv.compose.TvIconButton
 import com.v2ray.ang.ui.tv.compose.TvTopBarSearchField
@@ -59,9 +61,16 @@ import com.v2ray.ang.ui.tv.compose.rememberLazyDpadFocus
 import com.v2ray.ang.ui.tv.compose.rememberTvTextFieldState
 import com.v2ray.ang.ui.tv.compose.requestFocusWhenReady
 import com.v2ray.ang.util.Utils
-import com.v2ray.ang.vm.LogcatEntry
 import com.v2ray.ang.vm.LogcatViewModel
 import kotlinx.coroutines.launch
+
+private data class LogcatEntry(val key: String, val title: String, val text: String)
+
+private fun LogGroup.entry(context: Context): LogcatEntry {
+    val count = if (messages.size > 1) " · ×${messages.size}" else ""
+    val advice = cause?.let { "${context.getString(it.title)}\n${context.getString(R.string.log_fix, context.getString(it.fix))}\n" }.orEmpty()
+    return LogcatEntry(key, last.time + count, advice + last.text)
+}
 
 private enum class LogAction(val icon: Int, val title: Int, val description: Int) {
     Back(R.drawable.ic_tv_arrow_back_24dp, R.string.action_back, R.string.acc_back),
@@ -74,11 +83,12 @@ private enum class LogAction(val icon: Int, val title: Int, val description: Int
 
 @Composable
 internal fun TvLogcatScreen(viewModel: LogcatViewModel, onBack: () -> Unit, onShare: () -> Unit) {
-    val logs by viewModel.logEntries.collectAsStateWithLifecycle()
+    val groups by viewModel.groups.collectAsStateWithLifecycle()
     val loading by viewModel.isLoading.collectAsStateWithLifecycle()
     val query by viewModel.searchQuery.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val context = LocalContext.current
+    val logs = remember(groups, context) { groups.orEmpty().map { it.entry(context) } }
     val toolbar = remember { LogAction.entries.associateWith { FocusRequester() } }
     val back = toolbar.getValue(LogAction.Back)
     val searchField = toolbar.getValue(LogAction.Search)
@@ -171,11 +181,6 @@ internal fun TvLogcatScreen(viewModel: LogcatViewModel, onBack: () -> Unit, onSh
         ) {
             itemsIndexed(logs, key = { _, log -> log.key }) { index, log ->
                 fun move(offset: Int) = logs.getOrNull(index + offset)?.let { requestRow(targets.getValue(it.key)) }
-                val (tag, content) = remember(log.text) {
-                    val header = log.text.substringBefore("):")
-                    if (header == log.text) "" to log.text
-                    else header.substringBefore('(').trim() to log.text.substringAfter("):").trim()
-                }
                 Column(Modifier.fillMaxWidth()
                     .onFocusChanged { if (it.isFocused) focusedLog = log.key }
                     .dpadVerticalFocusNavigation(onMoveUp = { move(-1) ?: back.requestFocus() }, onMoveDown = { move(1) ?: true })
@@ -183,8 +188,8 @@ internal fun TvLogcatScreen(viewModel: LogcatViewModel, onBack: () -> Unit, onSh
                     .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
                         onClick = { detail = log }, onLongClick = { Utils.setClipboard(context, log.text) })
                     .padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (tag.isNotEmpty()) Text(tag, style = MaterialTheme.typography.bodySmall)
-                    if (content.isNotEmpty()) Text(content, style = MaterialTheme.typography.bodySmall,
+                    Text(log.title, style = MaterialTheme.typography.bodySmall)
+                    Text(log.text, style = MaterialTheme.typography.bodySmall,
                         maxLines = 4, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -192,7 +197,7 @@ internal fun TvLogcatScreen(viewModel: LogcatViewModel, onBack: () -> Unit, onSh
     }
 
     detail?.let { log ->
-        TvLogEntryDialog(log.text, onDismiss = { detail = null })
+        TvLogEntryDialog("${log.title}\n${log.text}", onDismiss = { detail = null })
     }
 }
 

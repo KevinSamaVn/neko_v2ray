@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -263,7 +264,7 @@ func TestMatch(t *testing.T) {
 	d.Replace(mine, ParseLinks("trojan://p@mine.example.com:443#M"))
 	plan := func(id, url string) Plan { return Plan{ID: id, Name: id, URL: url, Used: 5, Quota: 9, Expires: 7} }
 	get, gone := d.Match([]Plan{plan("1-1", "https://x.example/sub/A#other"), plan("2-1", "https://x.example/sub/B"), plan("3-1", "http://x.example/sub/C")})
-	if len(get) != 1 || get[0].Plan != "2-1" || get[0].Total != 9 || gone != 0 {
+	if len(get) != 1 || get[0].Plan != "2-1" || get[0].Total != 9 || len(gone) != 0 {
 		t.Fatal(get, gone)
 	}
 	// What the user had added before is shown as the plan it is, and stays when the plan ends.
@@ -272,12 +273,12 @@ func TestMatch(t *testing.T) {
 	}
 	d.Replace(get[0], ParseLinks("trojan://p@b.example.com:443#B"))
 	d.Selected = d.Servers[1].ID
-	again, _ := d.Match([]Plan{plan("2-1", "https://x.example/sub/B#x")})
+	again, _ := d.Match([]Plan{plan("2-1", "https://x.example/sub/B#x"), plan("9-1", "https://x.example/sub/N")})
 	if s := d.Subscriptions[0]; s.ID != "mine" || s.Plan != "" || s.Own {
 		t.Fatal(s)
 	}
-	if len(again) != 0 {
-		t.Fatal("downloaded without need")
+	if len(again) != 1 || again[0].Plan != "9-1" {
+		t.Fatal("only the new plan is downloaded")
 	}
 	// Another UUID for the plan: the same subscription with a new address, and the selection follows by name.
 	changed, _ := d.Match([]Plan{plan("2-1", "https://x.example/sub/B2")})
@@ -292,5 +293,72 @@ func TestMatch(t *testing.T) {
 	d.SignOut()
 	if d.Account != nil || len(d.Subscriptions) != 1 || len(d.Servers) != 1 || d.Servers[0].Sub != "mine" {
 		t.Fatal(d)
+	}
+}
+
+func TestGroups(t *testing.T) {
+	d := &Data{Settings: DefaultSettings()}
+	link := func(name string) string { return "trojan://p@" + strings.ToLower(name) + ".example.com:443#" + name }
+	d.Replace(Subscription{ID: "old", Name: "Plan", Plan: "1-1", URL: "https://x.example/1"}, ParseLinks(link("Tik")+"\n"+link("Vnpt")))
+	d.Selected = d.Servers[1].ID
+	plan := func(id string, keys ...string) Plan {
+		p := Plan{ID: id, Name: "Plan", URL: "https://x.example/" + id, Groups: []Group{}}
+		for _, key := range keys {
+			p.Groups = append(p.Groups, Group{Key: key, URL: p.URL + "/" + key})
+		}
+		return p
+	}
+	get, gone := d.Match([]Plan{plan("1-1", "tiktok", "vnpt"), plan("2-1", "tiktok")})
+	if len(get) != 3 || get[0].Name != "TIKTOK" || get[1].Name != "VNPT" || get[2].Name != "TIKTOK 2" || !slices.Equal(gone, []string{"old"}) {
+		t.Fatal(get, gone)
+	}
+	d.Replace(get[0], ParseLinks(link("Tik")))
+	d.Replace(get[1], ParseLinks(link("Vnpt")))
+	d.Replace(get[2], ParseLinks(link("Tik")))
+	if d.DropPlans(gone); len(d.Subscriptions) != 3 || d.Server(d.Selected).Name != "Vnpt" {
+		t.Fatal(d)
+	}
+	// No server at the moment is not the end of the plan; one group that is gone is the end of that group.
+	if get, gone := d.Match([]Plan{plan("1-1"), plan("2-1", "tiktok")}); len(get)+len(gone) != 0 {
+		t.Fatal(get, gone)
+	}
+	if get, gone := d.Match([]Plan{plan("1-1", "tiktok"), plan("2-1", "tiktok")}); len(get) != 0 || len(gone) != 1 {
+		t.Fatal(get, gone)
+	}
+}
+
+func TestUsageKept(t *testing.T) {
+	for _, c := range []struct {
+		before               Subscription
+		info                 string
+		used, total, expires int64
+	}{
+		{Subscription{}, "", 0, -1, -1},
+		{Subscription{}, "upload=1; download=2; total=0; expire=0", 3, 0, 0},
+		{Subscription{}, "upload=1; download=2; total=9", 3, 9, -1},
+		{Subscription{Used: 5, Total: 9, Expires: 7}, "upload=0; download=0; total=0; expire=0", 5, 9, 7},
+		{Subscription{Plan: "1-1"}, "", 0, 0, 0},
+	} {
+		s := c.before
+		if s.readUsage(c.info); s.Used != c.used || s.Total != c.total || s.Expires != c.expires {
+			t.Error(c.info, s)
+		}
+	}
+}
+
+func TestRelease(t *testing.T) {
+	sum := strings.Repeat("a", 64)
+	raw := `{"tag_name":"Neko_v2ray_1.0.9","body":"# New\r\n- **Fast**","html_url":"https://github.com/x","assets":[
+		{"name":"Android_Neko_v2ray_1.0.9_universal.apk","size":1,"digest":"sha256:` + sum + `","browser_download_url":"https://github.com/a"},
+		{"name":"Windows_Neko_v2ray_1.0.9_setup.exe","size":2,"digest":"sha256:` + sum + `","browser_download_url":"https://github.com/w"}]}`
+	r := ParseRelease([]byte(raw))
+	if r == nil || r.Version != "1.0.9" || r.Notes != "New\n• Fast" || r.Setup != "https://github.com/w" || r.Size != 2 || r.SHA256 != sum {
+		t.Fatal(r)
+	}
+	if ParseRelease([]byte(`{"message":"API rate limit exceeded for 1.2.3.4"}`)) != nil {
+		t.Error("a refusal is no release")
+	}
+	if !Newer("1.0.10", "1.0.9") || Newer("1.0.8", "1.0.8") || Newer("1.0", "1.0.1") || Newer("1.0.8", "dev") {
+		t.Error("versions")
 	}
 }

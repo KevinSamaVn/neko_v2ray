@@ -35,8 +35,9 @@ type Subscription struct {
 	URL     string    `json:"url"`
 	Updated time.Time `json:"updated"`
 	Used    int64     `json:"used"`
-	Total   int64     `json:"total"`
-	// Expires is a Unix time, 0 when the panel does not tell.
+	// Total is 0 without a limit. Expires is a Unix time, 0 while the plan is not activated. Both are -1
+	// when the panel does not tell.
+	Total   int64 `json:"total"`
 	Expires int64 `json:"expires"`
 	// Plan is the plan of the account this belongs to, empty when the user added it.
 	Plan string `json:"plan,omitempty"`
@@ -230,20 +231,27 @@ func Download(ctx context.Context, sub *Subscription) ([]Server, error) {
 	if len(found) == 0 {
 		return nil, ErrEmpty
 	}
+	sub.readUsage(header.Get("Subscription-Userinfo"))
 	sub.Updated = time.Now()
-	if info := header.Get("Subscription-Userinfo"); info != "" {
-		sub.readUsage(info)
-	}
 	return found, nil
 }
 
 func (sub *Subscription) readUsage(info string) {
-	values := map[string]int64{}
+	values := map[string]int64{"total": -1, "expire": -1}
 	for part := range strings.SplitSeq(info, ";") {
 		key, value, _ := strings.Cut(part, "=")
-		if n, err := strconv.ParseFloat(strings.TrimSpace(value), 64); err == nil && n > 0 && n < 4e18 {
+		if n, err := strconv.ParseFloat(strings.TrimSpace(value), 64); err == nil && n >= 0 && n < 4e18 {
 			values[strings.ToLower(strings.TrimSpace(key))] = int64(n)
 		}
 	}
-	sub.Used, sub.Total, sub.Expires = values["upload"]+values["download"], values["total"], values["expire"]
+	used, total, expires := values["upload"]+values["download"], values["total"], values["expire"]
+	// A busy panel answers nothing or zeros. What it told before is nearer to the truth.
+	if used == 0 && total <= 0 && expires <= 0 && (sub.Used > 0 || sub.Total > 0 || sub.Expires > 0) {
+		return
+	}
+	// The account knows its plan better than a silent panel.
+	if sub.Plan != "" && total < 0 && expires < 0 {
+		return
+	}
+	sub.Used, sub.Total, sub.Expires = used, total, expires
 }

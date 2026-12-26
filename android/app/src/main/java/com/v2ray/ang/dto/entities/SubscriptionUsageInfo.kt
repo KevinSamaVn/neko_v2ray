@@ -12,9 +12,9 @@ data class SubscriptionUsageInfo(
     val upload: Long = 0,
     /** Bytes downloaded, from the `Subscription-Userinfo` header. */
     val download: Long = 0,
-    /** Traffic quota in bytes; 0 means unlimited or not provided. */
+    /** Traffic quota in bytes; 0 means unlimited, -1 not told. */
     val total: Long = 0,
-    /** Expiry as Unix epoch seconds; 0 means no expiry or not provided. */
+    /** Expiry as Unix epoch seconds; 0 means the time has not started to run, -1 not told. */
     val expire: Long = 0,
     /** Decoded `Profile-Title` header. */
     val title: String? = null,
@@ -25,4 +25,7 @@ data class SubscriptionUsageInfo(
 ) {
     /** Bytes consumed so far (upload + download). */
     val used: Long get() = upload + download
+
+    /** Panels answer with nothing but zeros while they cannot read the account. */
+    val isTold: Boolean get() = used > 0 || total > 0 || expire > 0
 }

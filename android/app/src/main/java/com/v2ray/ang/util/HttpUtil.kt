@@ -4,6 +4,7 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.AppConfig.LOOPBACK
 import com.v2ray.ang.dto.UrlContentRequest
 import okhttp3.Credentials
+import okhttp3.Dns
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -82,7 +83,7 @@ object HttpUtil {
             }
 
             // Get all IP addresses
-            val addresses = InetAddress.getAllByName(host)
+            val addresses = PlainDns.lookup(host) ?: InetAddress.getAllByName(host).toList()
             if (addresses.isEmpty()) {
                 return null
             }
@@ -127,13 +128,14 @@ object HttpUtil {
         try {
             client.newCall(requestBuilder.build()).execute().use { response ->
                 if (!response.isSuccessful) {
-                    LogUtil.w(AppConfig.TAG, "Failed to get URL content, code=${response.code}")
+                    LogUtil.i(AppConfig.TAG, "Failed to get URL content, code=${response.code}")
                     return null
                 }
                 return response.body?.string()
             }
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to get URL content", e)
+            // Callers try several ways, and those the user waits for tell the failure themselves.
+            LogUtil.i(AppConfig.TAG, "Failed to get URL content", e)
         }
         return null
     }
@@ -251,6 +253,7 @@ object HttpUtil {
             .readTimeout(timeout.toLong(), TimeUnit.MILLISECONDS)
             .followRedirects(followRedirects)
             .followSslRedirects(followRedirects)
+            .dns { PlainDns.lookup(it) ?: Dns.SYSTEM.lookup(it) }
 
         if (httpPort != 0) {
             builder.proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress(LOOPBACK, httpPort)))
@@ -311,7 +314,7 @@ object HttpUtil {
         return try {
             client.newCall(requestBuilder.build()).execute().use { response ->
                 if (!response.isSuccessful) {
-                    LogUtil.w(AppConfig.TAG, "Failed to download file, code=${response.code}")
+                    LogUtil.i(AppConfig.TAG, "Failed to download file, code=${response.code}")
                     return if (response.code == 404) DownloadResult.NotFound else DownloadResult.Failure
                 }
                 response.body.byteStream().use { input ->
@@ -330,7 +333,7 @@ object HttpUtil {
                 DownloadResult.Success
             }
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to download file", e)
+            LogUtil.i(AppConfig.TAG, "Failed to download file", e)
             DownloadResult.Failure
         }
     }

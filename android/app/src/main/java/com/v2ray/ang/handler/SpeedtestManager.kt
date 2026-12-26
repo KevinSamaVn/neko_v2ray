@@ -35,11 +35,11 @@ object SpeedtestManager {
 
             return System.currentTimeMillis() - start
         } catch (e: UnknownHostException) {
-            LogUtil.e(AppConfig.TAG, "Unknown host: $url", e)
+            LogUtil.i(AppConfig.TAG, "Unknown host: $url", e)
         } catch (e: IOException) {
-            LogUtil.e(AppConfig.TAG, "socketConnectTime IOException: ${e.message}")
+            LogUtil.i(AppConfig.TAG, "socketConnectTime IOException: ${e.message}")
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to establish socket connection to $url:$port", e)
+            LogUtil.i(AppConfig.TAG, "Failed to establish socket connection to $url:$port", e)
         } finally {
             socket?.let { s ->
                 try {
@@ -52,6 +52,9 @@ object SpeedtestManager {
         }
         return -1
     }
+
+    /** Whether the core serves its local port, so that no one asks a VPN that is off. */
+    fun isOpen(port: Int): Boolean = runCatching { Socket().use { it.connect(InetSocketAddress(AppConfig.LOOPBACK, port), 300) } }.isSuccess
 
     fun getRemoteIPInfo(): RemoteEndpointInfo? {
         val url = MmkvManager.decodeSettingsString(AppConfig.PREF_IP_API_URL)

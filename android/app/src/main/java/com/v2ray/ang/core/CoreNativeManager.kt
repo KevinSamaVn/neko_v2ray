@@ -17,6 +17,11 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Provides initialization protection and unified API for V2Ray core operations.
  */
 object CoreNativeManager {
+    init {
+        // VLESS and Trojan without TLS work as they did before Xray-core refused them. Shown as N.T/E.
+        Libv2ray.setAllowUnencrypted(true)
+    }
+
     private val initialized = AtomicBoolean(false)
 
     /**
@@ -87,7 +92,8 @@ object CoreNativeManager {
         return try {
             Libv2ray.measureOutboundDelay(config, testUrl)
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to measure outbound delay", e)
+            // The list shows the result, and a server that is down is no error of the app.
+            LogUtil.i(AppConfig.TAG, "Failed to measure outbound delay", e)
             -1L
         }
     }
@@ -97,7 +103,7 @@ object CoreNativeManager {
         return try {
             Libv2ray.measureConnectDelay(config, testUrl, requests)
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to measure connect delay", e)
+            LogUtil.i(AppConfig.TAG, "Failed to measure connect delay", e)
             -1L
         }
     }

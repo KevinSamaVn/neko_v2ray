@@ -36,6 +36,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.AppConfig.VPN
 import com.v2ray.ang.R
+import com.v2ray.ang.receiver.AutoConnectReceiver
 import com.v2ray.ang.enums.Language
 import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.handler.MmkvManager
@@ -108,7 +109,8 @@ fun SettingsScreen(
     var autoRecover by rememberMmkvBool(AppConfig.PREF_AUTO_RECOVER, AppConfig.DEFAULT_AUTO_RECOVER)
     var keepAlive by rememberMmkvBool(AppConfig.PREF_KEEP_ALIVE, AppConfig.DEFAULT_KEEP_ALIVE)
     var networkBoost by rememberMmkvBool(AppConfig.PREF_NETWORK_BOOST, AppConfig.DEFAULT_NETWORK_BOOST)
-    var blockQuic by rememberMmkvBool(AppConfig.PREF_BLOCK_QUIC, false)
+    var autoConnect by rememberMmkvBool(AppConfig.PREF_AUTO_CONNECT, true)
+    var privateDns by rememberMmkvBool(AppConfig.PREF_PRIVATE_DNS, true)
     var hijackDns by rememberMmkvBool(AppConfig.PREF_HIJACK_DNS, AppConfig.DEFAULT_HIJACK_DNS)
     var localDns by rememberMmkvBool(AppConfig.PREF_LOCAL_DNS_ENABLED, false)
     var fakeDns by rememberMmkvBool(AppConfig.PREF_FAKE_DNS_ENABLED, false)
@@ -257,6 +259,23 @@ fun SettingsScreen(
                     onCheckedChange = { autoRecover = it }
                 )
                 SettingsSwitchItem(
+                    title = stringResource(R.string.title_pref_auto_connect),
+                    summary = stringResource(R.string.summary_pref_auto_connect),
+                    checked = autoConnect,
+                    onCheckedChange = {
+                        autoConnect = it
+                        // The state is written a little later, but the receiver reads it at once.
+                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_CONNECT, it)
+                        AutoConnectReceiver.arm(context)
+                    }
+                )
+                SettingsSwitchItem(
+                    title = stringResource(R.string.title_pref_private_dns),
+                    summary = stringResource(R.string.summary_pref_private_dns),
+                    checked = privateDns,
+                    onCheckedChange = { privateDns = it }
+                )
+                SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_keep_alive),
                     summary = stringResource(R.string.summary_pref_keep_alive),
                     checked = keepAlive,
@@ -267,12 +286,6 @@ fun SettingsScreen(
                     summary = stringResource(R.string.summary_pref_network_boost),
                     checked = networkBoost,
                     onCheckedChange = { networkBoost = it }
-                )
-                SettingsSwitchItem(
-                    title = stringResource(R.string.title_pref_block_quic),
-                    summary = stringResource(R.string.summary_pref_block_quic),
-                    checked = blockQuic,
-                    onCheckedChange = { blockQuic = it }
                 )
             }
 

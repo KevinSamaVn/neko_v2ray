@@ -19,11 +19,10 @@ import java.io.File
 @Volatile
 private var loader: ImageLoader? = null
 
-/** The user's picture, filling the screen, under a veil of the page colour. GIFs and WebPs move. */
 @Composable
-fun AppBackgroundImage(file: File, veil: Color, dim: Float, modifier: Modifier = Modifier.fillMaxSize()) {
+private fun imageLoader(): ImageLoader {
     val context = LocalContext.current.applicationContext
-    val images = remember {
+    return remember {
         loader ?: ImageLoader.Builder(context)
             .components {
                 add(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) AnimatedImageDecoder.Factory() else GifDecoder.Factory())
@@ -31,14 +30,17 @@ fun AppBackgroundImage(file: File, veil: Color, dim: Float, modifier: Modifier =
             .build()
             .also { loader = it }
     }
-    AsyncImage(
-        model = file,
-        contentDescription = null,
-        imageLoader = images,
-        contentScale = ContentScale.Crop,
-        modifier = modifier.drawWithContent {
-            drawContent()
-            drawRect(veil, alpha = dim)
-        }
-    )
 }
+
+/** A picture in a file, no larger in memory than it is on the screen. GIFs and WebPs move. */
+@Composable
+fun FileImage(file: File, modifier: Modifier = Modifier) =
+    AsyncImage(model = file, contentDescription = null, imageLoader = imageLoader(), contentScale = ContentScale.Crop, modifier = modifier)
+
+/** The user's picture, filling the screen, under a veil of the page colour. GIFs and WebPs move. */
+@Composable
+fun AppBackgroundImage(file: File, veil: Color, dim: Float, modifier: Modifier = Modifier.fillMaxSize()) =
+    FileImage(file, modifier.drawWithContent {
+        drawContent()
+        drawRect(veil, alpha = dim)
+    })

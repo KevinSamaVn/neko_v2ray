@@ -22,6 +22,8 @@ func autostartOn() bool          { return autostart }
 func setAutostart(on bool) error { autostart = on; return nil }
 func browse(string) error        { return nil }
 func pip() error                 { return nil }
+func reveal(string) error        { return nil }
+func run(string) error           { return nil }
 
 // Only for work on the interface: the token is not protected here.
 func seal(text string) (string, error)   { return text, nil }
@@ -40,6 +42,10 @@ func main() {
 		mu.Unlock()
 	})
 	go app.keepInStep()
+	if os.Getenv("NEKO_VERSION") != "" {
+		version = os.Getenv("NEKO_VERSION")
+		go app.watchReleases()
+	}
 	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		bridge := `<script>window.nekoCall=(id,m,a)=>fetch('/call?m='+m,{method:'POST',body:a}).then(r=>r.json()).then(r=>neko.answer({id,...r}));
 setInterval(()=>fetch('/events').then(r=>r.json()).then(l=>l.forEach(e=>neko.event(...e))),200)</script></head>`

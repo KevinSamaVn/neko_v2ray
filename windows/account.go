@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"nekovpn.org/nekowin/internal/neko"
@@ -92,6 +94,7 @@ func (a *App) signIn(user, password, otp string) (*synced, error) {
 	return result, err
 }
 
+// sync follows the plans of the account.
 func (a *App) sync() (*synced, error) {
 	a.portal.Lock()
 	defer a.portal.Unlock()
@@ -127,6 +130,40 @@ func (a *App) syncNow() (*synced, error) {
 	return a.follow(answer, before)
 }
 
+// orders asks for the orders of the account, or for everything about one of them.
+func (a *App) orders(path string) (*neko.PortalAnswer, error) {
+	token, err := a.token()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	answer, err := neko.AskPortal(ctx, path, token, nil)
+	if errors.Is(err, neko.ErrSignedOut) {
+		_ = a.edit(func(d *neko.Data) error { d.Account.Token = ""; return nil })
+	}
+	return answer, err
+}
+
+// setAvatar gives the account another picture, here and on the website. kind is url with a link, rand with the
+// seed of a cat, or reset.
+func (a *App) setAvatar(kind, value string) error {
+	a.portal.Lock()
+	defer a.portal.Unlock()
+	token, err := a.token()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	defer cancel()
+	answer, err := neko.AskPortal(ctx, "avatar", token, map[string]string{"kind": kind, "val": value})
+	if err != nil {
+		return err
+	}
+	a.followAvatar(answer.User.Avatar)
+	return nil
+}
+
 // follow makes the subscriptions match the answer, then lets a running tunnel follow. Nothing is
 // taken away when the portal could not tell the plans.
 func (a *App) follow(answer *neko.PortalAnswer, before []neko.Server) (*synced, error) {
@@ -136,8 +173,9 @@ func (a *App) follow(answer *neko.PortalAnswer, before []neko.Server) (*synced, 
 	}
 	result := &synced{Plans: len(*answer.Plans)}
 	var download []neko.Subscription
+	var gone []string
 	err := a.edit(func(d *neko.Data) error {
-		download, result.Gone = d.Match(*answer.Plans)
+		download, gone = d.Match(*answer.Plans)
 		d.Account.Unusable = answer.Ended
 		return nil
 	})
@@ -167,6 +205,22 @@ func (a *App) follow(answer *neko.PortalAnswer, before []neko.Server) (*synced, 
 		if isNew {
 			result.Added++
 		}
+	}
+	err = a.edit(func(d *neko.Data) error {
+		if failed != nil {
+			// What replaces a subscription has to be there before it goes. The next sync tries again.
+			gone = slices.DeleteFunc(gone, func(id string) bool {
+				at := slices.IndexFunc(d.Subscriptions, func(s neko.Subscription) bool { return s.ID == id })
+				base, _, _ := strings.Cut(d.Subscriptions[at].Plan, "/")
+				return slices.ContainsFunc(*answer.Plans, func(p neko.Plan) bool { return p.ID == base })
+			})
+		}
+		d.DropPlans(gone)
+		result.Gone = len(gone)
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	if failed == nil {
 		_ = a.edit(func(d *neko.Data) error { d.Account.Synced = time.Now(); return nil })
@@ -211,6 +265,17 @@ func (a *App) avatar() string {
 		return ""
 	}
 	return dataURL(raw)
+}
+
+// saveAvatar writes the picture, or the cat as the window drew it, into the folder for downloads and shows it there.
+func (a *App) saveAvatar(url string) (string, error) {
+	kind, data, _ := strings.Cut(strings.TrimPrefix(url, "data:image/"), ";base64,")
+	raw, err := base64.StdEncoding.DecodeString(data)
+	ending := map[string]string{"png": ".png", "jpeg": ".jpg", "gif": ".gif", "webp": ".webp"}[kind]
+	if err != nil || ending == "" {
+		return "", errNoPicture
+	}
+	return a.saveDownload("Neko_avatar_", ending, raw)
 }
 
 func (a *App) signOut(everywhere bool) error {

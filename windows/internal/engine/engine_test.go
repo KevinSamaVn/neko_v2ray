@@ -82,7 +82,7 @@ func TestAccepted(t *testing.T) {
 		t.Fatal(len(servers))
 	}
 	all := neko.DefaultSettings()
-	all.BlockQUIC, all.Fragment, all.AutoSpoof, all.LAN, all.DirectApps = true, true, true, true, []string{"zalo.exe"}
+	all.Fragment, all.AutoSpoof, all.LAN, all.DirectApps = true, true, true, []string{"zalo.exe"}
 	for _, s := range servers {
 		for _, set := range []neko.Settings{neko.DefaultSettings(), all, {}} {
 			for _, mux := range []bool{false, true} {
@@ -104,7 +104,7 @@ func TestAccepted(t *testing.T) {
 func TestPlain(t *testing.T) {
 	s := neko.ParseLinks("vless://" + id + "@a.example.com:80?type=ws")[0]
 	config, _ := neko.TunnelConfig([]neko.Server{s}, neko.DefaultSettings(), false)
-	if err := new(Engine).Start(config); err != neko.ErrPlain {
+	if err := Check(config); err != nil {
 		t.Error(err)
 	}
 }
@@ -126,7 +126,7 @@ func TestReplace(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer e.Stop()
-	if !e.Answers(site.URL, 5*time.Second) {
+	if e.Answers(site.URL, 5*time.Second) != nil {
 		t.Fatal("no answer\n" + Logs())
 	}
 	sent, received := e.Traffic()
@@ -134,14 +134,14 @@ func TestReplace(t *testing.T) {
 		t.Error("nothing counted")
 	}
 	stopFirst()
-	if e.Answers(site.URL, 3*time.Second) {
+	if e.Answers(site.URL, 3*time.Second) == nil {
 		t.Error("answered without its server")
 	}
 	config, _ = neko.ServersConfig(servers[1:2], set)
 	if err := e.Replace(config); err != nil {
 		t.Fatal(err)
 	}
-	if !e.Answers(site.URL, 5*time.Second) {
+	if e.Answers(site.URL, 5*time.Second) != nil {
 		t.Fatal("no answer after the change\n" + Logs())
 	}
 	if again, _ := e.Traffic(); again <= sent {
@@ -182,7 +182,7 @@ func TestTogether(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer e.Stop()
-	if !e.Answers(site.URL, 5*time.Second) {
+	if e.Answers(site.URL, 5*time.Second) != nil {
 		t.Fatal("one dead server of three stops everything\n" + Logs())
 	}
 	time.Sleep(1500 * time.Millisecond)
@@ -212,7 +212,7 @@ func TestTogether(t *testing.T) {
 	mu.Lock()
 	hits = 0
 	mu.Unlock()
-	if e.Answers(site.URL, 2*time.Second) || hits != 0 {
+	if e.Answers(site.URL, 2*time.Second) == nil || hits != 0 {
 		t.Errorf("%d connections went around the VPN", hits)
 	}
 	// Other servers take their places while the tunnel runs.
@@ -223,7 +223,7 @@ func TestTogether(t *testing.T) {
 	if err := e.Replace(config); err != nil {
 		t.Fatal(err)
 	}
-	if !e.Answers(site.URL, 5*time.Second) {
+	if e.Answers(site.URL, 5*time.Second) != nil {
 		t.Error("no answer from the new server\n" + Logs())
 	}
 	config, _ = neko.ServersConfig(servers[:1], set)

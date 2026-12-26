@@ -8,7 +8,11 @@ phát triển từ v2rayNG và không cần root. App có giao diện pixel 8-bi
 ## Tính năng nổi bật
 
 - Tự nối lại: phát hiện lúc VPN báo đã kết nối nhưng không có mạng, rồi khôi phục mà không tắt VPN.
-- Đăng nhập Neko (không bắt buộc): tự thêm và đồng bộ các gói trong tài khoản you.nekovpn.org.
+- Đăng nhập Neko (không bắt buộc): tự đồng bộ gói của you.nekovpn.org thành TIKTOK, VNPT và VIETTEL, xem đơn hàng, đổi avatar.
+- Báo bản mới: tải đúng file cho máy ngay trong app rồi mở trình cài đặt.
+- Dùng cùng DNS riêng tư (Android): bật DNS AdGuard hoặc Google vẫn dùng VPN được.
+- Tự bật VPN khi dùng dữ liệu di động, tự tắt khi có Wi-Fi (Android).
+- Nhật ký dễ hiểu: gom dòng giống nhau, chỉ ra lỗi và cách sửa, xuất file `.txt`.
 - 🐱 Neko Mux Auto: so sánh hai cách mở kết nối và tự bật Mux nếu nhanh hơn.
 - Giữ kết nối lâu dài: hạn chế gián đoạn khi nhắn tin, gọi điện và nhận thông báo.
 - Chia sẻ mạng LAN: một nút bật proxy cho máy khác cùng Wi-Fi, có mã QR và hướng dẫn, không cần root.
@@ -56,8 +60,9 @@ DNS kết nối trực tiếp chỉ được dùng khi có quy tắc định tuy
 
 ## Đăng nhập Neko
 
-Không bắt buộc. Menu 3 gạch > **Tài khoản Neko**, nhập tài khoản của you.nekovpn.org (có hỗ trợ mã 2FA). App tự thêm
-mọi gói còn hạn và đồng bộ lại khi bạn mở app: gói mới, gói hết hạn, UUID mới, dung lượng, hạn dùng.
+Không bắt buộc. Menu 3 gạch > **Tài khoản Neko**, nhập tài khoản của you.nekovpn.org (có hỗ trợ mã 2FA). App tự
+thêm mỗi phân loại cấu hình thành một gói đăng ký, tên TIKTOK, VNPT và VIETTEL, rồi tự cập nhật: UUID mới, dung lượng,
+hạn dùng. Bấm vào đơn hàng để xem UUID và link. Avatar đổi ở đây thì trên web cũng đổi.
 
 App chỉ gửi mật khẩu tới you.nekovpn.org lúc đăng nhập và không lưu lại. Phiên đăng nhập được mã hóa bằng khóa của
 riêng máy đó (Android Keystore, Windows DPAPI). Đăng xuất sẽ bỏ các gói của tài khoản, máy chủ bạn tự thêm vẫn còn.
@@ -108,7 +113,7 @@ và Thái Lan. Máy có thể cảnh báo hoặc chặn ứng dụng chưa đăn
 1. Chỉ tải APK từ trang Releases của dự án và kiểm tra chữ ký như trong [SECURITY.md](SECURITY.md).
 2. Nếu có nút tiếp tục cài đặt, bấm tiếp tục. Một số máy Xiaomi hỏi hai lần.
 3. Nếu bị chặn hẳn, dùng quy trình cài nâng cao của Android (bật tùy chọn nhà phát triển, chờ 24 giờ) hoặc cài qua
-   máy tính: `adb install Android_Neko_v2ray_1.0.7_arm64-v8a.apk`.
+   máy tính: `adb install Android_Neko_v2ray_1.0.8_arm64-v8a.apk`.
 
 ## Tốc độ và ổn định
 
@@ -121,7 +126,10 @@ Cài đặt > **Tốc độ và ổn định**:
 - **Tăng tốc tải và DNS** (bật): bộ đệm 128 KB mỗi kết nối, trả lời DNS từ bộ nhớ đệm trong lúc hỏi lại.
 - **🐱 Neko Mux Auto**: đo thời gian mở kết nối mới khi có và không có Mux, rồi bật Mux cho riêng máy chủ
   đó nếu nhanh hơn ít nhất 15%. Máy chủ phải hỗ trợ Mux (VLESS, VMess qua tcp, ws, httpupgrade, grpc).
-- **Chặn QUIC** (tắt): buộc YouTube, Chrome... dùng TCP.
+- **Dùng cùng DNS riêng tư** (bật): VPN vẫn chạy khi máy đang bật DNS riêng tư. App tự tìm máy chủ bằng DNS của mạng, và
+  chuyển DNS riêng tư (cổng 853) đi qua VPN. Máy chủ VPN phải cho cổng 853 đi ra.
+- **Tự bật VPN khi dùng dữ liệu di động** (bật): chuyển từ Wi-Fi sang 4G/5G thì VPN tự bật, có Wi-Fi thì tự tắt. Cần cấp
+  quyền VPN một lần. Máy vivo, Xiaomi, Oppo cần cho app tự khởi chạy và chạy nền.
 
 Ping thấp nhất vẫn do khoảng cách tới máy chủ quyết định. Mux chỉ bỏ thời gian bắt tay của mỗi kết nối mới.
 
@@ -171,7 +179,8 @@ Thay đổi của từng bản ở [CHANGELOG.md](CHANGELOG.md).
 
 Made by Tnvan & Opus · [nekovpn.org](https://nekovpn.org)
 
-Cảm ơn các dự án v2rayNG, Xray-core, Magic V2Ray và hev-socks5-tunnel.
+Cảm ơn Husky (Spoof SNI), 2dust (v2rayNG), carlelieser (chia sẻ hotspot), 40hara, và các dự án Xray-core, Magic V2Ray,
+hev-socks5-tunnel.
 
 ## Giấy phép
 

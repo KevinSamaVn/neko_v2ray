@@ -288,10 +288,10 @@ fun SubSettingScreen(
                             ) {
                                 val usageInfo = subCache.subscription.usageInfo
                                 if (usageInfo != null) {
-                                    val totalText = if (usageInfo.total > 0L) {
-                                        usageInfo.total.toTrafficString()
-                                    } else {
-                                        stringResource(R.string.sub_info_unlimited)
+                                    val totalText = when {
+                                        usageInfo.total > 0L -> usageInfo.total.toTrafficString()
+                                        usageInfo.total < 0L -> stringResource(R.string.sub_panel_unknown)
+                                        else -> stringResource(R.string.sub_info_unlimited)
                                     }
                                     Text(
                                         text = stringResource(R.string.sub_info_traffic, usageInfo.used.toTrafficString(), totalText),

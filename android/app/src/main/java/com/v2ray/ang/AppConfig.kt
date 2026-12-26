@@ -29,8 +29,10 @@ object AppConfig {
     const val PREF_AUTO_RECOVER = "pref_auto_recover"
     const val PREF_KEEP_ALIVE = "pref_keep_alive"
     const val PREF_NETWORK_BOOST = "pref_network_boost"
-    const val PREF_BLOCK_QUIC = "pref_block_quic"
+    const val PREF_PRIVATE_DNS = "pref_private_dns"
+    const val PREF_AUTO_CONNECT = "pref_auto_connect_mobile"
     const val PREF_MUX_SERVERS = "pref_mux_servers"
+    const val PREF_UPDATE_LATER = "pref_update_later"
     const val PREF_SOUND_EFFECTS = "pref_sound_effects"
     const val PREF_BACKGROUND_FILE = "pref_background_file"
     const val PREF_BACKGROUND_DIM = "pref_background_dim"
@@ -214,6 +216,8 @@ object AppConfig {
     const val DEFAULT_SUBSCRIPTION_NAME = "New Sub :3"
     const val LEGACY_SUBSCRIPTION_NAME = "import sub"
     const val NEKO_WEBSITE_URL = "https://nekovpn.org"
+    const val NEKO_RELEASES_URL = "https://github.com/KevinSamaVn/neko_v2ray/releases/latest"
+    const val NEKO_RELEASE_API = "https://api.github.com/repos/KevinSamaVn/neko_v2ray/releases/latest"
     const val DEFAULT_DYNAMIC_COLOR = false
     const val DEFAULT_OUTBOUND_DOMAIN_RESOLVE_METHOD = "1"
     const val DEFAULT_VPN_BYPASS_LAN = "1"
@@ -322,6 +326,9 @@ object AppConfig {
     const val DNS_GOOGLE_DOMAIN = "dns.google"
     const val DNS_QUAD9_DOMAIN = "dns.quad9.net"
     const val DNS_SB_DOMAIN = "dns.sb"
+    const val DNS_ADGUARD_DOMAIN = "dns.adguard-dns.com"
+    const val DNS_ADGUARD_OLD_DOMAIN = "dns.adguard.com"
+    const val DNS_ADGUARD_FAMILY_DOMAIN = "family.adguard-dns.com"
     const val DNS_YANDEX_DOMAIN = "common.dot.dns.yandex.net"
 
     const val DEFAULT_PORT = 443
@@ -350,6 +357,8 @@ object AppConfig {
     val DNS_GOOGLE_ADDRESSES = arrayListOf("8.8.8.8", "8.8.4.4", "2001:4860:4860::8888", "2001:4860:4860::8844")
     val DNS_QUAD9_ADDRESSES = arrayListOf("9.9.9.9", "149.112.112.112", "2620:fe::fe", "2620:fe::9")
     val DNS_SB_ADDRESSES = arrayListOf("45.11.45.11", "185.222.222.222", "2a09::", "2a11::")
+    val DNS_ADGUARD_ADDRESSES = arrayListOf("94.140.14.14", "94.140.15.15", "2a10:50c0::ad1:ff", "2a10:50c0::ad2:ff")
+    val DNS_ADGUARD_FAMILY_ADDRESSES = arrayListOf("94.140.14.15", "94.140.15.16", "2a10:50c0::bad1:ff", "2a10:50c0::bad2:ff")
     val DNS_YANDEX_ADDRESSES = arrayListOf("77.88.8.8", "77.88.8.1", "2a02:6b8::feed:0ff", "2a02:6b8:0:1::feed:0ff")
 
     //minimum list https://serverfault.com/a/304791

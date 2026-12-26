@@ -1,6 +1,19 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.heightIn
@@ -20,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -30,7 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.v2ray.ang.ui.mobile.compose.PixelMenu
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
-import com.v2ray.ang.ui.mobile.compose.pixelBorder
+import com.v2ray.ang.ui.mobile.compose.bouncy
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.tour.TourSpot
@@ -38,6 +52,13 @@ import com.v2ray.ang.ui.mobile.tour.tourSpot
 
 /** A little narrower than usual, or the name of the app does not fit beside four of them. */
 private val ACTION_SIZE = 43.dp
+
+/** The sign of a button turns while its menu is open: the plus into a cross, the dots onto their side. */
+@Composable
+private fun Modifier.turned(isOpen: Boolean, degrees: Float): Modifier {
+    val angle = animateFloatAsState(if (isOpen) degrees else 0f, bouncy(), label = "turn")
+    return graphicsLayer { rotationZ = angle.value }
+}
 
 @Composable
 fun MainTopBar(
@@ -70,35 +91,42 @@ fun MainTopBar(
         onSearchClose = onSearchClose,
         searchPlaceholder = stringResource(R.string.menu_item_search),
         navigationIcon = {
-            if (showSearch) {
-                IconButton(onClick = onSearchClose) {
-                    Icon(painterResource(R.drawable.ic_arrow_back_24dp), contentDescription = stringResource(R.string.acc_back))
-                }
-            } else {
-                IconButton(onClick = onMenuClick, modifier = Modifier.tourSpot(TourSpot.Menu)) {
-                    Icon(painterResource(R.drawable.ic_menu_24dp), contentDescription = stringResource(R.string.acc_open_menu))
+            IconButton(onClick = if (showSearch) onSearchClose else onMenuClick, modifier = Modifier.tourSpot(TourSpot.Menu)) {
+                AnimatedContent(
+                    showSearch,
+                    transitionSpec = { (fadeIn(tween(180)) + scaleIn(tween(220), 0.5f)).togetherWith(fadeOut(tween(120)) + scaleOut(tween(160), 0.5f)) },
+                    label = "navigation"
+                ) { isSearching ->
+                    if (isSearching) Icon(painterResource(R.drawable.ic_arrow_back_24dp), contentDescription = stringResource(R.string.acc_back))
+                    else Icon(painterResource(R.drawable.ic_menu_24dp), contentDescription = stringResource(R.string.acc_open_menu))
                 }
             }
         },
         actions = {
-            if (!showSearch) {
-                val help = stringResource(R.string.tour_again)
-                IconButton(
-                    onClick = onHelp,
-                    modifier = Modifier
-                        .size(ACTION_SIZE)
-                        .tourSpot(TourSpot.Help)
-                        .semantics { contentDescription = help }
-                ) {
-                    Text("?", style = MaterialTheme.typography.titleLarge, modifier = Modifier.clearAndSetSemantics {})
-                }
-                IconButton(onClick = { onSearchToggle(true) }, modifier = Modifier.size(ACTION_SIZE)) {
-                    Icon(painterResource(R.drawable.ic_search_24dp), contentDescription = stringResource(R.string.acc_search))
+            AnimatedVisibility(
+                visible = !showSearch,
+                enter = expandHorizontally(tween(240, easing = FastOutSlowInEasing)) + fadeIn(tween(200, delayMillis = 60)),
+                exit = shrinkHorizontally(tween(240, easing = FastOutSlowInEasing)) + fadeOut(tween(120))
+            ) {
+                Row {
+                    val help = stringResource(R.string.tour_again)
+                    IconButton(
+                        onClick = onHelp,
+                        modifier = Modifier
+                            .size(ACTION_SIZE)
+                            .tourSpot(TourSpot.Help)
+                            .semantics { contentDescription = help }
+                    ) {
+                        Text("?", style = MaterialTheme.typography.titleLarge, modifier = Modifier.clearAndSetSemantics {})
+                    }
+                    IconButton(onClick = { onSearchToggle(true) }, modifier = Modifier.size(ACTION_SIZE)) {
+                        Icon(painterResource(R.drawable.ic_search_24dp), contentDescription = stringResource(R.string.acc_search))
+                    }
                 }
             }
             Box(modifier = Modifier.wrapContentSize(Alignment.TopEnd)) {
                 IconButton(onClick = { showImportMenu = true }, modifier = Modifier.size(ACTION_SIZE).tourSpot(TourSpot.Add)) {
-                    Icon(painterResource(R.drawable.ic_add_24dp), contentDescription = stringResource(R.string.acc_add))
+                    Icon(painterResource(R.drawable.ic_add_24dp), stringResource(R.string.acc_add), Modifier.turned(showImportMenu, 135f))
                 }
                 PixelMenu(
                     expanded = showImportMenu,
@@ -119,7 +147,7 @@ fun MainTopBar(
             }
             Box(modifier = Modifier.wrapContentSize(Alignment.TopEnd)) {
                 IconButton(onClick = { showMenu = true }, modifier = Modifier.size(ACTION_SIZE).tourSpot(TourSpot.More)) {
-                    Icon(painterResource(R.drawable.ic_more_vert_24dp), contentDescription = stringResource(R.string.acc_more))
+                    Icon(painterResource(R.drawable.ic_more_vert_24dp), stringResource(R.string.acc_more), Modifier.turned(showMenu, 90f))
                 }
                 PixelMenu(
                     expanded = showMenu,

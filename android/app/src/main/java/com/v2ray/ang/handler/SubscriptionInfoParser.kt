@@ -51,8 +51,8 @@ object SubscriptionInfoParser {
         return SubscriptionUsageInfo(
             upload = fields?.get("upload") ?: 0,
             download = fields?.get("download") ?: 0,
-            total = fields?.get("total") ?: 0,
-            expire = normalizeExpire(fields?.get("expire") ?: 0),
+            total = fields?.get("total") ?: -1,
+            expire = normalizeExpire(fields?.get("expire") ?: -1),
             title = title,
             supportUrl = support,
             webPageUrl = webPage,

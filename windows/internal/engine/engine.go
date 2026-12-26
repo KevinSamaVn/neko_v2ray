@@ -17,6 +17,7 @@ import (
 	xlog "github.com/xtls/xray-core/common/log"
 	xnet "github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/core"
+	"github.com/xtls/xray-core/infra/conf"
 	"github.com/xtls/xray-core/infra/conf/serial"
 	_ "github.com/xtls/xray-core/main/distro/all"
 	"github.com/xtls/xray-core/transport/internet"
@@ -24,7 +25,8 @@ import (
 	"nekovpn.org/nekowin/internal/neko"
 )
 
-const logLines = 500
+// Servers without TLS and encryption connect as they did before Xray refused them. They are shown as N.T/E.
+func init() { conf.AllowUnencrypted.Store(true) }
 
 var lines = &logBuffer{}
 
@@ -143,14 +145,14 @@ func (e *Engine) Traffic() (sent, received int64) {
 	return count("uplink"), count("downlink")
 }
 
-// Answers reports whether a request to url gets through the running tunnel in time. With several
+// Answers sends a request to url through the running tunnel and returns why no answer came in time. With several
 // servers there is a request for each, and one answer is enough.
-func (e *Engine) Answers(url string, timeout time.Duration) bool {
+func (e *Engine) Answers(url string, timeout time.Duration) error {
 	e.mu.Lock()
 	inst := e.instance
 	if inst == nil {
 		e.mu.Unlock()
-		return false
+		return net.ErrClosed
 	}
 	ctx, cancel := context.WithTimeout(e.probeCtx, timeout)
 	defer cancel()
@@ -162,16 +164,20 @@ func (e *Engine) Answers(url string, timeout time.Duration) bool {
 	for range count {
 		go func() { _, err := request(ctx, inst, url); results <- err }()
 	}
+	var failures []error
 	answered := false
 	for range count {
 		if err := <-results; err == nil {
 			answered = true
 			cancel()
-		} else if !answered {
-			lines.add("probe: " + err.Error())
+		} else {
+			failures = append(failures, err)
 		}
 	}
-	return answered
+	if answered {
+		return nil
+	}
+	return errors.Join(failures...)
 }
 
 // Measure returns the median time in milliseconds of new requests through config, or -1. One request
@@ -198,7 +204,8 @@ func Measure(ctx context.Context, config, url string, requests int) int64 {
 		}
 	}
 	if err != nil {
-		lines.add("measure: " + err.Error())
+		// The list shows it already, and a server that is down is no error of the app.
+		lines.put("measure: "+err.Error(), false)
 	}
 	if len(took) == 0 || failures > 1 {
 		return -1
@@ -209,14 +216,8 @@ func Measure(ctx context.Context, config, url string, requests int) int64 {
 
 func Version() string { return core.Version() }
 
-func Logs() string { return lines.String() }
-
 func parse(config string) (*core.Config, error) {
-	parsed, err := serial.LoadJSONConfig(strings.NewReader(config))
-	if err != nil && strings.Contains(err.Error(), "without TLS") {
-		return nil, neko.ErrPlain
-	}
-	return parsed, err
+	return serial.LoadJSONConfig(strings.NewReader(config))
 }
 
 // Check tells what is wrong with a configuration without running it.
@@ -261,28 +262,3 @@ func request(ctx context.Context, inst *core.Instance, url string) (int64, error
 	_, err = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
 	return time.Since(start).Milliseconds(), err
 }
-
-type logBuffer struct {
-	mu    sync.Mutex
-	lines []string
-}
-
-func (b *logBuffer) Handle(m xlog.Message) { b.add(m.String()) }
-
-func (b *logBuffer) add(text string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if len(b.lines) >= logLines {
-		b.lines = slices.Delete(b.lines, 0, len(b.lines)-logLines+1)
-	}
-	b.lines = append(b.lines, time.Now().Format("15:04:05 ")+text)
-}
-
-func (b *logBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return strings.Join(b.lines, "\n")
-}
-
-// Note writes an error of the app into the log of the core.
-func Note(err error) { lines.add("neko: " + err.Error()) }

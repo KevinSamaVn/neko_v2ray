@@ -45,7 +45,6 @@ internal fun TvSettingsRows.TvSettingsForm(
     var autoRecover by rememberMmkvBool(AppConfig.PREF_AUTO_RECOVER, AppConfig.DEFAULT_AUTO_RECOVER)
     var keepAlive by rememberMmkvBool(AppConfig.PREF_KEEP_ALIVE, AppConfig.DEFAULT_KEEP_ALIVE)
     var networkBoost by rememberMmkvBool(AppConfig.PREF_NETWORK_BOOST, AppConfig.DEFAULT_NETWORK_BOOST)
-    var blockQuic by rememberMmkvBool(AppConfig.PREF_BLOCK_QUIC, false)
     var hijackDns by rememberMmkvBool(AppConfig.PREF_HIJACK_DNS, AppConfig.DEFAULT_HIJACK_DNS)
     var localDns by rememberMmkvBool(AppConfig.PREF_LOCAL_DNS_ENABLED, false)
     var fakeDns by rememberMmkvBool(AppConfig.PREF_FAKE_DNS_ENABLED, false)
@@ -177,12 +176,6 @@ internal fun TvSettingsRows.TvSettingsForm(
             summary = stringResource(R.string.summary_pref_network_boost),
             checked = networkBoost,
             onCheckedChange = { networkBoost = it }
-        )
-        SwitchRow(
-            title = stringResource(R.string.title_pref_block_quic),
-            summary = stringResource(R.string.summary_pref_block_quic),
-            checked = blockQuic,
-            onCheckedChange = { blockQuic = it }
         )
     }
 

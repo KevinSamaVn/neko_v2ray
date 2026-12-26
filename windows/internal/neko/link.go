@@ -37,6 +37,24 @@ type Server struct {
 	Sub     string            `json:"sub,omitempty"`
 }
 
+// Plain tells whether neither TLS nor an encryption of its own protects the traffic to the server.
+func (s *Server) Plain() bool {
+	if security := s.Security(); security != "" && security != "none" {
+		return false
+	}
+	switch s.Proto {
+	case "trojan":
+		return true
+	case "vless":
+		return s.Method == "" || s.Method == "none"
+	case "vmess":
+		return s.Method == "none" || s.Method == "zero"
+	case "ss", "shadowsocks":
+		return s.Method == "none" || s.Method == "plain"
+	}
+	return false
+}
+
 func (s *Server) Network() string {
 	switch t := s.Options["type"]; t {
 	case "", "raw":

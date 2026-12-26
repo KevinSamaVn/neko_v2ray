@@ -2,11 +2,11 @@
 <set xmlns:android="http://schemas.android.com/apk/res/android"
     android:interpolator="@android:interpolator/decelerate_quint">
     <translate
-        android:duration="240"
-        android:fromXDelta="-20%"
+        android:duration="300"
+        android:fromXDelta="-12%"
         android:toXDelta="0" />
     <alpha
-        android:duration="240"
-        android:fromAlpha="0.4"
+        android:duration="300"
+        android:fromAlpha="0.7"
         android:toAlpha="1" />
 </set>

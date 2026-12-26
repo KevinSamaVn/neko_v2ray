@@ -1,8 +1,16 @@
 package com.v2ray.ang.ui.mobile.compose
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -60,6 +68,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.v2ray.ang.R
 import com.v2ray.ang.util.AppIconFetcher
+import kotlinx.coroutines.delay
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -79,19 +88,33 @@ fun AppTopBar(
     Column {
         TopAppBar(
             title = {
-                if (isSearchActive) {
-                    SearchInputField(
-                        query = searchQuery,
-                        onQueryChange = onSearchQueryChange,
-                        placeholder = searchPlaceholder
-                    )
-                } else {
-                    Text(
-                        text = title,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                AnimatedContent(
+                    targetState = isSearchActive,
+                    // The field slides in from the magnifier, the title goes back the other way.
+                    transitionSpec = {
+                        val side = if (targetState) 1 else -1
+                        (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { side * it / 3 } + fadeIn(tween(200, delayMillis = 40)))
+                            .togetherWith(slideOutHorizontally(tween(200)) { -side * it / 4 } + fadeOut(tween(120)))
+                            .using(null)
+                    },
+                    contentAlignment = Alignment.CenterStart,
+                    label = "search"
+                ) { isSearching ->
+                    if (isSearching) {
+                        SearchInputField(
+                            query = searchQuery,
+                            onQueryChange = onSearchQueryChange,
+                            placeholder = searchPlaceholder
+                        )
+                    } else {
+                        Text(
+                            text = title,
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             },
             navigationIcon = {
@@ -139,7 +162,11 @@ private fun SearchInputField(
     placeholder: String?
 ) {
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    LaunchedEffect(Unit) {
+        // The keyboard moves the whole screen; both at once is what stutters.
+        delay(260)
+        focusRequester.requestFocus()
+    }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(
             value = query,

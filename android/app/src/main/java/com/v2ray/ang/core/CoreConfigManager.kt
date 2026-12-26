@@ -205,6 +205,7 @@ object CoreConfigManager {
         configureLocalDns(configContext, v2rayConfig)
         configureRootModeDns(v2rayConfig)
         configureHijackDns(v2rayConfig)
+        configurePrivateDns(v2rayConfig, policyGroupBalancerTags[AppConfig.TAG_PROXY])
 
         // (added by getDns / getCustomLocalDns) to use the balancer, then add
         // the catch-all balancer rule.
@@ -454,10 +455,14 @@ object CoreConfigManager {
      * Trim runtime sections that are not needed for latency testing.
      */
     private fun postProcessForSpeedtest(v2rayConfig: V2rayConfig) {
-        v2rayConfig.log.loglevel = MmkvManager.decodeSettingsString(AppConfig.PREF_LOGLEVEL) ?: "warning"
+        // The list shows how a tested server answered; in the log it looked like a fault of the connection.
+        if (v2rayConfig.log.loglevel !in listOf("debug", "info")) v2rayConfig.log.loglevel = "none"
         v2rayConfig.inbounds.clear()
         v2rayConfig.routing.rules.clear()
-        v2rayConfig.dns = null
+        // Only the addresses of the servers themselves, which were just looked up.
+        val servers = v2rayConfig.getAllProxyOutbound().mapNotNull { it.getServerAddress() }
+        v2rayConfig.dns = v2rayConfig.dns?.hosts?.filterKeys { it in servers }?.takeIf { it.isNotEmpty() }
+            ?.let { V2rayConfig.DnsBean(servers = arrayListOf("localhost"), hosts = it) }
         v2rayConfig.fakedns = null
         v2rayConfig.stats = null
         v2rayConfig.policy = null
@@ -761,6 +766,29 @@ object CoreConfigManager {
         }
     }
 
+    /**
+     * "Private DNS" of the phone speaks TLS on port 853. It goes through the proxy whatever the routing rules
+     * say: a rule that blocks or bypasses it leaves the phone without any name, and Android then calls the
+     * VPN a network without internet.
+     */
+    internal fun configurePrivateDns(
+        v2rayConfig: V2rayConfig,
+        balancerTag: String?,
+        enabled: Boolean = MmkvManager.decodeSettingsBool(AppConfig.PREF_PRIVATE_DNS, true),
+    ) {
+        if (!enabled) return
+        v2rayConfig.routing.rules.add(
+            0,
+            V2rayConfig.RoutingBean.RulesBean(
+                inboundTag = v2rayConfig.inbounds.mapTo(ArrayList()) { it.tag },
+                network = "tcp",
+                port = "853",
+                outboundTag = AppConfig.TAG_PROXY.takeIf { balancerTag == null },
+                balancerTag = balancerTag,
+            )
+        )
+    }
+
     /** Has the core count the traffic, for the speed in the app and for the connection guard. */
     internal fun countTraffic(json: JsonObject) {
         fun JsonObject.child(name: String) = get(name)?.takeIf { it.isJsonObject }?.asJsonObject
@@ -1010,6 +1038,9 @@ object CoreConfigManager {
         hosts[AppConfig.DNS_GOOGLE_DOMAIN] = AppConfig.DNS_GOOGLE_ADDRESSES
         hosts[AppConfig.DNS_QUAD9_DOMAIN] = AppConfig.DNS_QUAD9_ADDRESSES
         hosts[AppConfig.DNS_SB_DOMAIN] = AppConfig.DNS_SB_ADDRESSES
+        hosts[AppConfig.DNS_ADGUARD_DOMAIN] = AppConfig.DNS_ADGUARD_ADDRESSES
+        hosts[AppConfig.DNS_ADGUARD_OLD_DOMAIN] = AppConfig.DNS_ADGUARD_ADDRESSES
+        hosts[AppConfig.DNS_ADGUARD_FAMILY_DOMAIN] = AppConfig.DNS_ADGUARD_FAMILY_ADDRESSES
         hosts[AppConfig.DNS_YANDEX_DOMAIN] = AppConfig.DNS_YANDEX_ADDRESSES
 
         val userHosts = MmkvManager.decodeSettingsString(AppConfig.PREF_DNS_HOSTS)

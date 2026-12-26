@@ -70,6 +70,7 @@ Section Uninstall
   Delete "$INSTDIR\Neko.exe"
   Delete "$INSTDIR\wintun.dll"
   Delete "$INSTDIR\Uninstall.exe"
+  Delete "$INSTDIR\update.exe"
   RMDir /r "$INSTDIR\licenses"
   RMDir "$INSTDIR"
   SetShellVarContext all

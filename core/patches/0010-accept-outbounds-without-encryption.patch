@@ -1,0 +1,32 @@
+Accept outbounds without encryption when the app allows it
+
+Xray 26.12 refuses VLESS and Trojan to a public server without TLS or encryption. Plans that run
+over plain WebSocket on port 80 need it, so the app can turn the check off, as it was in 26.6.
+---
+diff --git a/infra/conf/xray.go b/infra/conf/xray.go
+index 1515948..e651565 100644
+--- a/infra/conf/xray.go
++++ b/infra/conf/xray.go
+@@ -6,6 +6,7 @@ import (
+ 	"os"
+ 	"path/filepath"
+ 	"strings"
++	"sync/atomic"
+ 
+ 	"github.com/xtls/xray-core/app/dispatcher"
+ 	"github.com/xtls/xray-core/app/proxyman"
+@@ -211,7 +212,14 @@ type OutboundDetourConfig struct {
+ 	TargetStrategy string           `json:"targetStrategy"`
+ }
+ 
++// AllowUnencrypted accepts VLESS and Trojan outbounds to public servers without TLS or encryption,
++// as releases before the check did. Set it before the configuration is loaded.
++var AllowUnencrypted atomic.Bool
++
+ func requiresTransportSecurity(address *Address) bool {
++	if AllowUnencrypted.Load() {
++		return false
++	}
+ 	if address == nil || address.Address == nil {
+ 		return true
+ 	}

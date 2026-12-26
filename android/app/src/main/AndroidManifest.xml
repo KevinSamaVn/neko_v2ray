@@ -46,6 +46,9 @@
         android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
         tools:ignore="BatteryLife" />
 
+    <!-- Updates of the app from its releases on GitHub. Android asks the user each time. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- Hotspot sharing. Its privileged part runs in a process that Shizuku starts. -->
     <uses-permission android:name="moe.shizuku.manager.permission.API" />
     <uses-permission
@@ -393,6 +396,10 @@
                 <action android:name="${applicationId}.action.activity" />
             </intent-filter>
         </receiver>
+        <receiver
+            android:name=".receiver.AutoConnectReceiver"
+            android:exported="false"
+            android:process=":daemon" />
         <receiver
             android:name=".receiver.BootReceiver"
             android:exported="true"

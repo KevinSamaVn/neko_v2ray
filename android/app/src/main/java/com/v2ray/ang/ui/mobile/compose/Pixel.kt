@@ -117,7 +117,7 @@ private fun steppedPath(left: Float, top: Float, right: Float, bottom: Float, s:
     close()
 }
 
-private val DefaultPixelShape = PixelShape()
+val DefaultPixelShape = PixelShape()
 
 /**
  * Draws an outlined sprite box: hard shadow, stepped outline, fill, and a lighter top edge.

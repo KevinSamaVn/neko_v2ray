@@ -88,7 +88,11 @@ private fun TvSubscriptionMetadata(group: SubscriptionItem) {
         val color = MaterialTheme.colorScheme.onSurfaceVariant
         val style = MaterialTheme.typography.bodySmall
         group.usageInfo?.let { usage ->
-            val total = if (usage.total > 0) usage.total.toTrafficString() else stringResource(R.string.sub_info_unlimited)
+            val total = when {
+                usage.total > 0 -> usage.total.toTrafficString()
+                usage.total < 0 -> stringResource(R.string.sub_panel_unknown)
+                else -> stringResource(R.string.sub_info_unlimited)
+            }
             Text(stringResource(R.string.sub_info_traffic, usage.used.toTrafficString(), total),
                 Modifier.weight(1f), color = color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

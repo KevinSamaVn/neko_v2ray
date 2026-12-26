@@ -31,7 +31,7 @@ class NetworkTuningTest {
     @Test
     fun `long lived connections`() {
         val config = config()
-        NetworkTuning.apply(config, keepAlive = true, boost = false, blockQuic = false)
+        NetworkTuning.apply(config, keepAlive = true, boost = false)
         val stream = config.outbounds.first().streamSettings!!
         assertEquals(30, stream.wsSettings?.heartbeatPeriod)
         assertEquals(30, stream.sockopt?.tcpKeepAliveIdle)
@@ -43,24 +43,15 @@ class NetworkTuningTest {
     @Test
     fun `udp transports get no tcp options`() {
         val config = config("kcp")
-        NetworkTuning.apply(config, keepAlive = true, boost = false, blockQuic = false)
+        NetworkTuning.apply(config, keepAlive = true, boost = false)
         assertNull(config.outbounds.first().streamSettings?.sockopt)
     }
 
     @Test
     fun `everything off changes nothing`() {
         val config = config()
-        NetworkTuning.apply(config, keepAlive = false, boost = false, blockQuic = false)
+        NetworkTuning.apply(config, keepAlive = false, boost = false)
         assertEquals(config(), config)
-    }
-
-    @Test
-    fun `quic is blocked after dns and before the proxy`() {
-        val config = config()
-        NetworkTuning.apply(config, keepAlive = false, boost = false, blockQuic = true)
-        assertEquals(listOf("dns-out", AppConfig.TAG_BLOCKED, AppConfig.TAG_PROXY), config.routing.rules.map { it.outboundTag })
-        assertEquals("443", config.routing.rules[1].port)
-        assertEquals("udp", config.routing.rules[1].network)
     }
 
     @Test

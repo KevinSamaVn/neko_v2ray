@@ -1,5 +1,7 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import android.os.SystemClock
+import android.text.format.DateUtils
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
@@ -10,16 +12,19 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.extension.toSpeedString
@@ -62,6 +67,7 @@ import com.v2ray.ang.ui.mobile.compose.pixelBorder
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.tour.TourSpot
 import com.v2ray.ang.ui.mobile.tour.tourSpot
+import kotlinx.coroutines.delay
 
 private val BAR_MAX_WIDTH = 480.dp
 
@@ -75,8 +81,10 @@ fun MainBottomBar(
     displayText: String,
     isRunning: Boolean,
     speed: Speed,
+    connectedAt: Long,
     delayMillis: Long?,
     onAction: (MainAction) -> Unit,
+    onOpenLog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val pixel = LocalPixelColors.current
@@ -119,82 +127,109 @@ fun MainBottomBar(
                         )
                     }
                 }
-                if (delayMillis != null) DelayTag(delayMillis)
-                SoundToggle()
+                Row {
+                    IconButton(onClick = onOpenLog) {
+                        Icon(
+                            painterResource(R.drawable.ic_logcat_24dp),
+                            contentDescription = stringResource(R.string.title_logcat),
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    SoundToggle()
+                }
             }
             AnimatedVisibility(visible = isRunning) {
-                Row(Modifier.tourSpot(TourSpot.Speed), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SpeedBox(R.drawable.ic_speed_down_24dp, R.string.main_download, speed.down, pixel.mint, Modifier.weight(1f))
-                    SpeedBox(R.drawable.ic_speed_up_24dp, R.string.main_upload, speed.up, pixel.sky, Modifier.weight(1f))
+                Row(
+                    Modifier
+                        .tourSpot(TourSpot.Speed)
+                        .background(NightInk)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Meter(R.drawable.ic_stopwatch_24dp, R.string.main_time, connectedTime(connectedAt), pixel.gold, Modifier.weight(1f))
+                    Meter(R.drawable.ic_speed_down_24dp, R.string.main_download, speed.down.toSpeedString(), pixel.mint, Modifier.weight(1f))
+                    Meter(R.drawable.ic_speed_up_24dp, R.string.main_upload, speed.up.toSpeedString(), pixel.sky, Modifier.weight(1f))
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PixelButton(
                     onClick = { onAction(if (isRunning) MainAction.TestCurrentServer else MainAction.TestRealAllServers) },
                     color = pixel.sky,
-                    minHeight = 56.dp,
+                    minHeight = 60.dp,
                     contentPadding = PaddingValues(horizontal = 6.dp),
                     modifier = Modifier
                         .weight(1f)
                         .tourSpot(TourSpot.Test)
                 ) {
-                    Icon(
-                        painterResource(R.drawable.ic_stopwatch_24dp),
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Text(
-                        stringResource(R.string.main_test),
-                        modifier = Modifier.weight(1f, fill = false),
-                        textAlign = TextAlign.Center,
-                        maxLines = 2
-                    )
+                    // The result shows on the button that asked for it.
+                    val test = stringResource(R.string.main_test)
+                    AnimatedContent(delayMillis, Modifier.semantics { contentDescription = test }, label = "delay") { delay ->
+                        if (delay == null) Text(test, Modifier.clearAndSetSemantics {}, textAlign = TextAlign.Center, maxLines = 2)
+                        else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text("HTTP", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.bodyMedium)
+                            DelayTag(delay)
+                        }
+                    }
                 }
                 PixelButton(
                     onClick = { onAction(MainAction.ToggleService) },
                     color = if (isRunning) pixel.pink else pixel.gold,
-                    minHeight = 56.dp,
+                    minHeight = 60.dp,
                     contentPadding = PaddingValues(horizontal = 6.dp),
                     modifier = Modifier
-                        .weight(1.05f)
+                        .weight(1.7f)
                         .tourSpot(TourSpot.Connect)
                         .sparks(isRunning)
                 ) {
-                    Icon(
-                        painterResource(if (isRunning) R.drawable.ic_stop_24dp else R.drawable.ic_play_24dp),
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Text(
-                        stringResource(if (isRunning) R.string.main_disconnect else R.string.main_connect),
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    AnimatedContent(
+                        isRunning,
+                        transitionSpec = { (slideInVertically { it / 2 } + fadeIn(tween(180))) togetherWith (slideOutVertically { -it / 2 } + fadeOut(tween(110))) },
+                        label = "connect"
+                    ) { on ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(
+                                painterResource(if (on) R.drawable.ic_stop_24dp else R.drawable.ic_play_24dp),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Text(
+                                stringResource(if (on) R.string.main_disconnect else R.string.main_connect),
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-/** What comes in or goes out through the VPN each second. */
+/** "12:05" or "3:12:05", counting while it is shown. */
 @Composable
-private fun SpeedBox(@DrawableRes icon: Int, @StringRes label: Int, bytesPerSecond: Long, color: Color, modifier: Modifier) {
-    val name = stringResource(label)
-    val value = bytesPerSecond.toSpeedString()
-    Row(
-        modifier = modifier
-            .background(NightInk)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-            .clearAndSetSemantics { contentDescription = "$name $value" },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
-        Column(Modifier.weight(1f)) {
-            Text(name, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f), maxLines = 1)
-            Text(value, style = MaterialTheme.typography.titleSmall, color = color, maxLines = 1)
+private fun connectedTime(since: Long): String {
+    val seconds by produceState(0L, since) {
+        while (since > 0) {
+            val elapsed = SystemClock.elapsedRealtime() - since
+            value = elapsed / 1000
+            delay(1000 - elapsed % 1000)
         }
+    }
+    return DateUtils.formatElapsedTime(seconds)
+}
+
+/** One value of the running connection with its name above. */
+@Composable
+private fun Meter(@DrawableRes icon: Int, @StringRes label: Int, value: String, color: Color, modifier: Modifier) {
+    val name = stringResource(label)
+    Column(modifier.clearAndSetSemantics { contentDescription = "$name $value" }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
+            Text(name, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(value, style = MaterialTheme.typography.titleSmall, color = color, maxLines = 1)
     }
 }
 

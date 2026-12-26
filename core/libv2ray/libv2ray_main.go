@@ -13,6 +13,7 @@ import (
 	corecommlog "github.com/xtls/xray-core/common/log"
 	core "github.com/xtls/xray-core/core"
 	corestats "github.com/xtls/xray-core/app/stats"
+	"github.com/xtls/xray-core/infra/conf"
 	coreserial "github.com/xtls/xray-core/infra/conf/serial"
 	_ "github.com/xtls/xray-core/main/distro/all"
 	browser_dialer "github.com/xtls/xray-core/transport/internet/browser_dialer"
@@ -222,6 +223,11 @@ func CheckVersionX() string {
 func ReconcileBrowserDialer(dialerAddr string) {
 	setEnvVariable(browserDialerAddress, dialerAddr)
 	browser_dialer.Reload()
+}
+
+// SetAllowUnencrypted accepts servers without TLS or encryption in configurations loaded from now on.
+func SetAllowUnencrypted(allow bool) {
+	conf.AllowUnencrypted.Store(allow)
 }
 
 func startCore(configContent string, tunFd int32) (*core.Instance, error) {

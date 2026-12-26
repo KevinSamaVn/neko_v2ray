@@ -23,6 +23,7 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.BrowserDialerMode
 import com.v2ray.ang.extension.delay
 import com.v2ray.ang.extension.isNotNullEmpty
+import com.v2ray.ang.handler.LogBook
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.NotificationManager
 import com.v2ray.ang.handler.SettingsManager
@@ -97,6 +98,11 @@ object CoreServiceManager {
     /** Tun descriptor the core was started with, null in the proxy only and root run modes. */
     private var currentVpnInterface: ParcelFileDescriptor? = null
 
+    /** When the user connected, on the clock of [SystemClock.elapsedRealtime]. A reload does not change it. */
+    @Volatile
+    var connectedAt = 0L
+        private set
+
     var serviceControl: SoftReference<ServiceControl>? = null
         set(value) {
             field = value
@@ -147,6 +153,7 @@ object CoreServiceManager {
             val message = e.message?.takeUnless { it.isBlank() } ?: e.javaClass.simpleName
             LogUtil.e(AppConfig.TAG, "StartCore-Manager: $message", e)
             wanted = false
+            serviceScope.launch { LogBook.collect(service, now = true) }
             MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_FAILURE, message)
             NotificationManager.cancelNotification()
             return false
@@ -165,6 +172,7 @@ object CoreServiceManager {
         wanted = true
         troubled = false
         session++
+        connectedAt = SystemClock.elapsedRealtime()
         val prepared = prepareCore(service, MmkvManager.getSelectServer() ?: error("No server selected"))
         coreLock.withLock { launchCore(service, vpnInterface, prepared) }
         startNetworkMonitor(service)
@@ -276,6 +284,7 @@ object CoreServiceManager {
             } catch (e: Exception) {
                 LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to stop V2Ray loop", e)
             }
+            LogBook.collect(service)
         }
 
         // Close existing browser dialer
@@ -345,6 +354,7 @@ object CoreServiceManager {
 
         override fun onTrouble() {
             troubled = true
+            serviceScope.launch { LogBook.collect(service) }
             MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_RECONNECTING, "")
             NotificationManager.showReconnecting()
         }
@@ -496,7 +506,7 @@ object CoreServiceManager {
             try {
                 time = coreController.measureDelay(SettingsManager.getDelayTestUrl())
             } catch (e: Exception) {
-                LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to measure delay", e)
+                LogUtil.i(AppConfig.TAG, "StartCore-Manager: Failed to measure delay, trying the other address", e)
                 errorStr = e.message?.substringAfter("\":").orEmpty()
             }
             if (time == -1L) {
@@ -687,7 +697,7 @@ object CoreServiceManager {
                     val service = serviceControl.getService()
                     serviceScope.launch {
                         val totals = trafficTotals()
-                        val answer = longArrayOf(SystemClock.elapsedRealtime(), totals.uplink, totals.downlink)
+                        val answer = longArrayOf(SystemClock.elapsedRealtime(), totals.uplink, totals.downlink, connectedAt)
                         MessageHelper.sendMsg2UI(service, AppConfig.MSG_TRAFFIC, answer)
                     }
                 }
@@ -704,6 +714,7 @@ object CoreServiceManager {
                     NotificationManager.stopSpeedNotification()
                     guard?.onScreen(false)
                     releaseMemory(0)
+                    serviceScope.launch { LogBook.collect(serviceControl.getService()) }
                 }
 
                 Intent.ACTION_SCREEN_ON -> {

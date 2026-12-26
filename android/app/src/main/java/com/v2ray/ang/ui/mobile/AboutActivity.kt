@@ -1,27 +1,21 @@
 package com.v2ray.ang.ui.mobile
 
-import com.v2ray.ang.ui.mobile.compose.pixelBorder
-import com.v2ray.ang.ui.mobile.compose.PreferenceGroup
-import com.v2ray.ang.ui.mobile.compose.PixelCard
-import com.v2ray.ang.util.Utils
-import com.v2ray.ang.AppConfig
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.border
-import androidx.compose.foundation.Image
 import android.content.Intent
 import android.os.Bundle
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import androidx.activity.viewModels
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -35,21 +29,38 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.TranslatorsActivity
 import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.ui.mobile.compose.NavigationBarsSpacer
+import com.v2ray.ang.ui.mobile.compose.PixelCard
+import com.v2ray.ang.ui.mobile.compose.PreferenceGroup
 import com.v2ray.ang.ui.mobile.compose.SettingsMenuItem
 import com.v2ray.ang.ui.mobile.compose.VersionInfoBlock
+import com.v2ray.ang.ui.mobile.compose.pixelBorder
 import com.v2ray.ang.ui.mobile.compose.pixelDialogBorder
+import com.v2ray.ang.util.Utils
 import com.v2ray.ang.vm.AboutViewModel
+
+/** Those the app owes something to, and for what. */
+val Credits = listOf(
+    "Husky" to R.string.credits_spoof,
+    "Tnvan" to R.string.app_name,
+    "Opus" to R.string.app_name,
+    "carlelieser" to R.string.credits_shizzi,
+    "2dust" to R.string.credits_v2rayng,
+    "40hara" to null,
+)
 
 class AboutActivity : BaseComponentActivity() {
 
@@ -115,7 +126,6 @@ fun AboutScreen(
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    Text(stringResource(R.string.about_credit_spoof), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
                     Text(stringResource(R.string.about_credit_app), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
                 }
             }
@@ -140,6 +150,25 @@ fun AboutScreen(
                     title = stringResource(R.string.title_neko_website),
                     onClick = { Utils.openUri(context, AppConfig.NEKO_WEBSITE_URL) }
                 )
+            }
+            PixelCard {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(stringResource(R.string.credits_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    Credits.forEach { (name, part) ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("★ $name", Modifier.alignByBaseline(), style = MaterialTheme.typography.bodyLarge)
+                            if (part != null) Text(
+                                stringResource(part), Modifier.alignByBaseline(),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
             }
             PixelCard {
                 VersionInfoBlock(

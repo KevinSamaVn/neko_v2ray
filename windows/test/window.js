@@ -54,6 +54,11 @@ const shot = name => { run(`powershell -NoProfile -File test/shot.ps1 ${name}.pn
   await page.waitForFunction(() => !document.getElementById('dialog').open && S.servers.some(s => s.address === 'www.speedtest.net'));
   check('address changed, VPN untouched', await page.evaluate(() => S.status === 'on' && S.servers.filter(s => s.address === 'www.speedtest.net').length === 1) && trace());
   await page.waitForTimeout(500); shot('address');
+  check('time counts', await page.evaluate(() => /[1-9]/.test(document.querySelector('.rates .time b').textContent)));
+  await page.locator('.keys .b').nth(1).click(); await page.waitForSelector('.logs'); await page.waitForTimeout(800); shot('log');
+  await page.locator('.loghead .b').nth(1).click(); await page.locator('dialog .b').first().click(); await page.waitForFunction(() => !document.getElementById('dialog').open);
+  check('log saved', fs.readdirSync(process.env.USERPROFILE + '/Downloads').some(n => n.startsWith('NekoV2ray_log_')));
+  await page.click('#tabs button:nth-child(1)');
   run('powershell -NoProfile -Command "(Get-Process Neko).CloseMainWindow()"'); await page.waitForTimeout(1500);
   check('closing the window keeps the VPN', trace() && adapter() === 'Up');
   // Installing over the running program has to end it first.

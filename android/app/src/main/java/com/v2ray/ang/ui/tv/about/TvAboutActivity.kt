@@ -46,6 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.v2ray.ang.R
+import com.v2ray.ang.ui.mobile.Credits
 import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
 import com.v2ray.ang.ui.tv.compose.TvDialogButton
 import com.v2ray.ang.ui.tv.compose.TvIconButton
@@ -118,7 +119,7 @@ private fun TvAboutScreen(viewModel: AboutViewModel, onBack: () -> Unit, onTrans
             }
             Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.about_credit_spoof), style = MaterialTheme.typography.bodyMedium)
+                Text(Credits.joinToString(" · ", "${stringResource(R.string.credits_title)}: ") { it.first }, style = MaterialTheme.typography.bodyMedium)
                 Text(stringResource(R.string.about_credit_app), style = MaterialTheme.typography.bodyMedium)
                 Text(version, style = MaterialTheme.typography.bodySmall)
                 Text(viewModel.appIdText, style = MaterialTheme.typography.bodySmall)

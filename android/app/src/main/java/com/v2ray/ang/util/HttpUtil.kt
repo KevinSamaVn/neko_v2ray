@@ -157,7 +157,7 @@ object HttpUtil {
     ): String {
         var currentUrl = request.url
         var redirects = 0
-        val maxRedirects = 3
+        val maxRedirects = 10
 
         // Store origin
         val originalUrl = requireNotNull(request.url).toHttpUrl()
@@ -219,7 +219,7 @@ object HttpUtil {
                     }
 
                     else -> {
-                        throw IOException("Request failed with status code ${response.code}")
+                        throw StatusException(response.code)
                     }
                 }
             }
@@ -291,6 +291,8 @@ object HttpUtil {
             }
         }
     }
+
+    class StatusException(val code: Int) : IOException("Request failed with status code $code")
 
     enum class DownloadResult { Success, NotFound, TooLarge, Failure }
 

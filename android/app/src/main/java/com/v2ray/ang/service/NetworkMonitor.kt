@@ -34,6 +34,9 @@ class NetworkMonitor(
 ) {
     private companion object {
         const val HANDOVER_DEBOUNCE_MS = 1000L
+
+        /** After a time without any network nothing works that could be cut. */
+        const val RETURN_DEBOUNCE_MS = 200L
     }
 
     @Volatile
@@ -41,6 +44,9 @@ class NetworkMonitor(
 
     /** Addresses of [upstream]; connections made from an address that is gone never answer again. */
     private var addresses: Set<String> = emptySet()
+
+    /** Provider of "Private DNS", empty for none, null until the network told it. */
+    private var privateDns: String? = null
 
     /** Network the core was last started on, kept while there is none. */
     private var carrier: Network? = null
@@ -72,13 +78,14 @@ class NetworkMonitor(
     private val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             val previous = carrier
+            val debounce = if (isOnline) HANDOVER_DEBOUNCE_MS else RETURN_DEBOUNCE_MS
             upstream = network
             carrier = network
             isOnline = true
             addresses = emptySet()
             onUnderlyingNetworksChanged(arrayOf(network))
             if (previous != null && previous != network) {
-                scheduleHandover("network $network")
+                scheduleHandover("network $network", debounce)
             }
         }
 
@@ -87,6 +94,11 @@ class NetworkMonitor(
 
         override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
             if (network != upstream) return
+            // The core treats "Private DNS" with a provider and without one differently.
+            val provider = linkProperties.privateDnsServerName.orEmpty()
+            val known = privateDns
+            privateDns = provider
+            if (known != null && known != provider) scheduleHandover("Private DNS setting on $network")
             val now = stableAddresses(linkProperties.linkAddresses.mapNotNull { it.address })
             val before = addresses
             if (now.isEmpty()) return
@@ -124,6 +136,7 @@ class NetworkMonitor(
         handoverJob = null
         upstream = null
         carrier = null
+        privateDns = null
         addresses = emptySet()
         isOnline = true
         if (!registered) return
@@ -135,12 +148,12 @@ class NetworkMonitor(
         }
     }
 
-    private fun scheduleHandover(what: String) {
+    private fun scheduleHandover(what: String, debounce: Long = HANDOVER_DEBOUNCE_MS) {
         LogUtil.i(AppConfig.TAG, "NetworkMonitor: Upstream is now $what")
         handoverJob?.cancel()
         handoverJob = CoroutineScope(Dispatchers.IO).launch {
             try {
-                delay(HANDOVER_DEBOUNCE_MS)
+                delay(debounce)
                 onHandover()
             } catch (e: CancellationException) {
                 throw e

@@ -2,6 +2,29 @@
 
 Các thay đổi đáng chú ý của Neko v2ray, bản mới nhất ở trên.
 
+## 1.0.9 - 2026-12-27
+
+### Android và Windows
+
+- **Nhập link đăng ký** từ nhiều trang web hơn: link `http://`, link nằm giữa câu chữ, link dành cho app khác
+  (`clash://`, `hiddify://`, `sing-box://`, `sub://`...), tên gói có ký tự lạ. Dán link đã có thì gói được cập nhật thay vì
+  báo lỗi. Trang web từ chối hoặc trả về định dạng khác thì app hỏi lại dưới tên v2rayN và Shadowrocket.
+
+### Android
+
+- Nhập link thất bại thì app nói rõ lý do: trang web từ chối, không kết nối được, hay không có máy chủ nào.
+- **Mạng di động hay chập chờn** (như Vinaphone): nối lại nhanh hơn sau khi mất sóng, nhớ địa chỉ máy chủ lần trước khi
+  chưa tra được tên miền, đổi sang địa chỉ khác của máy chủ khi địa chỉ đang dùng không trả lời, và không khởi động lại
+  lõi khi vẫn còn dữ liệu về.
+- **DNS riêng tư**: ở chế độ Tự động, tên miền do lõi trả lời trực tiếp thay vì dồn vào một kết nối riêng dễ đứt. Khi có
+  nhà cung cấp riêng, app hỏi mọi máy chủ DNS của mạng cùng lúc và hỏi lại nếu mất gói. Đổi cài đặt này khi đang bật VPN
+  cũng được nhận ngay.
+- **Spoof SNI trên máy có nhân Linux dưới 4.17**: nhân cũ sao chép dữ liệu nên cách làm trước đây hỏng kết nối. App tự nhận
+  ra và dùng cách khác, không cần root.
+- Bỏ quyền cài ứng dụng, có thể là lý do một số máy Android 17 chặn bản 1.0.8. Nút "Cập nhật ngay" tải file bằng trình duyệt.
+- Nhật ký trống khi mới mở app, chỉ ghi từ lúc bật VPN.
+- Nút "Tải Shizuku" mở được trang tải.
+
 ## 1.0.8 - 2026-12-26
 
 ### Android và Windows

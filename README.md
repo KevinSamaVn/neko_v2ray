@@ -9,7 +9,7 @@ phát triển từ v2rayNG và không cần root. App có giao diện pixel 8-bi
 
 - Tự nối lại: phát hiện lúc VPN báo đã kết nối nhưng không có mạng, rồi khôi phục mà không tắt VPN.
 - Đăng nhập Neko (không bắt buộc): tự đồng bộ gói của you.nekovpn.org thành TIKTOK, VNPT và VIETTEL, xem đơn hàng, đổi avatar.
-- Báo bản mới: tải đúng file cho máy ngay trong app rồi mở trình cài đặt.
+- Báo bản mới: app tự báo khi có phiên bản mới, bấm một nút là trình duyệt tải đúng file cho máy.
 - Dùng cùng DNS riêng tư (Android): bật DNS AdGuard hoặc Google vẫn dùng VPN được.
 - Tự bật VPN khi dùng dữ liệu di động, tự tắt khi có Wi-Fi (Android).
 - Nhật ký dễ hiểu: gom dòng giống nhau, chỉ ra lỗi và cách sửa, xuất file `.txt`.
@@ -113,7 +113,7 @@ và Thái Lan. Máy có thể cảnh báo hoặc chặn ứng dụng chưa đăn
 1. Chỉ tải APK từ trang Releases của dự án và kiểm tra chữ ký như trong [SECURITY.md](SECURITY.md).
 2. Nếu có nút tiếp tục cài đặt, bấm tiếp tục. Một số máy Xiaomi hỏi hai lần.
 3. Nếu bị chặn hẳn, dùng quy trình cài nâng cao của Android (bật tùy chọn nhà phát triển, chờ 24 giờ) hoặc cài qua
-   máy tính: `adb install Android_Neko_v2ray_1.0.8_arm64-v8a.apk`.
+   máy tính: `adb install Android_Neko_v2ray_1.0.9_arm64-v8a.apk`.
 
 ## Tốc độ và ổn định
 

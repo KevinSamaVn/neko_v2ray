@@ -22,7 +22,10 @@ import com.v2ray.ang.util.HttpUtil
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.PackageUidResolver
+import com.v2ray.ang.util.PlainDns
 import com.v2ray.ang.util.Utils
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 
 object CoreConfigManager {
     private var initConfigCache: String? = null
@@ -770,23 +773,29 @@ object CoreConfigManager {
      * "Private DNS" of the phone speaks TLS on port 853. It goes through the proxy whatever the routing rules
      * say: a rule that blocks or bypasses it leaves the phone without any name, and Android then calls the
      * VPN a network without internet.
+     *
+     * Without a provider ("Automatic") Android only tries whether the VPN's own name servers speak it. Then
+     * every name of the phone hangs on one more connection through the server, and all stop when it breaks.
+     * Refused at once, Android asks on port 53, which the core answers itself.
      */
     internal fun configurePrivateDns(
         v2rayConfig: V2rayConfig,
         balancerTag: String?,
         enabled: Boolean = MmkvManager.decodeSettingsBool(AppConfig.PREF_PRIVATE_DNS, true),
+        ownServers: List<String> = if (PlainDns.hasProvider()) emptyList() else SettingsManager.getVpnDnsServers(),
     ) {
         if (!enabled) return
-        v2rayConfig.routing.rules.add(
-            0,
-            V2rayConfig.RoutingBean.RulesBean(
-                inboundTag = v2rayConfig.inbounds.mapTo(ArrayList()) { it.tag },
-                network = "tcp",
-                port = "853",
-                outboundTag = AppConfig.TAG_PROXY.takeIf { balancerTag == null },
-                balancerTag = balancerTag,
-            )
+        val rule = V2rayConfig.RoutingBean.RulesBean(
+            inboundTag = v2rayConfig.inbounds.mapTo(ArrayList()) { it.tag },
+            network = "tcp",
+            port = "853",
+            outboundTag = AppConfig.TAG_PROXY.takeIf { balancerTag == null },
+            balancerTag = balancerTag,
         )
+        v2rayConfig.routing.rules.add(0, rule)
+        if (ownServers.isNotEmpty()) {
+            v2rayConfig.routing.rules.add(0, rule.copy(ip = ArrayList(ownServers), outboundTag = AppConfig.TAG_BLOCKED, balancerTag = null))
+        }
     }
 
     /** Has the core count the traffic, for the speed in the app and for the connection guard. */
@@ -1170,7 +1179,38 @@ object CoreConfigManager {
     //region outbound related functions
 
 
-    private val lastResolvedIps = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+    /** Which address of a server comes first. The guard moves it on when the tunnel is dead. */
+    @Volatile
+    var serverTurn = 0
+
+    private const val LAST_IPS_MAX = 100
+    private const val LOOKUP_WHEN_KNOWN_MS = 3_000L
+
+    /**
+     * The addresses of [domain]. A network that just came back may not answer DNS yet, and "Private DNS" may
+     * wait long for a provider out of reach: then the ones from last time do.
+     */
+    private fun serverIps(domain: String, preferIpv6: Boolean): List<String>? {
+        // One line for each domain: its name and its addresses.
+        val known = MmkvManager.decodeSettingsString(AppConfig.PREF_LAST_SERVER_IPS).orEmpty().lines().filter { it.isNotBlank() }
+        val last = known.find { it.substringBefore(' ') == domain }?.split(' ')?.drop(1)
+        val now = if (last == null) HttpUtil.resolveHostToIP(domain, preferIpv6) else runCatching {
+            CompletableFuture.supplyAsync { HttpUtil.resolveHostToIP(domain, preferIpv6) }.get(LOOKUP_WHEN_KNOWN_MS, TimeUnit.MILLISECONDS)
+        }.getOrNull()
+        if (now.isNullOrEmpty()) return last
+        if (now != last) {
+            val lines = known.filter { it.substringBefore(' ') != domain } + "$domain ${now.joinToString(" ")}"
+            MmkvManager.encodeSettings(AppConfig.PREF_LAST_SERVER_IPS, lines.takeLast(LAST_IPS_MAX).joinToString("\n"))
+        }
+        return now
+    }
+
+    /** Puts another address first, among those of the kind that is preferred. */
+    internal fun turned(ips: List<String>, turn: Int): List<String> {
+        val (first, rest) = ips.partition { (':' in it) == (':' in ips.first()) }
+        val by = turn.mod(first.size.coerceAtLeast(1))
+        return first.drop(by) + first.take(by) + rest
+    }
 
     /**
      * Resolve outbound domains to IPs and write resolved hosts to DNS map.
@@ -1201,10 +1241,7 @@ object CoreConfigManager {
             }
 
             if (Utils.isPureIpAddress(domain)) continue
-            // A network that just came back may not answer DNS yet: the last address beats none.
-            val resolvedIps = HttpUtil.resolveHostToIP(domain, preferIpv6)
-                ?.also { if (it.isNotEmpty()) lastResolvedIps[domain] = it }
-                ?: lastResolvedIps[domain]
+            val resolvedIps = serverIps(domain, preferIpv6)?.let { turned(it, serverTurn) }
             if (resolvedIps.isNullOrEmpty()) {
                 continue
             }

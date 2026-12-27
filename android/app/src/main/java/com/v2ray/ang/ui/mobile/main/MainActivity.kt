@@ -140,7 +140,10 @@ open class MainActivity : HelperBaseComponentActivity() {
         super.onResume()
         NekoAccount.syncIfOld()
         AppUpdate.checkIfOld(applicationContext)
-        lifecycleScope.launch(Dispatchers.IO) { LogBook.collect(applicationContext) }
+        lifecycleScope.launch(Dispatchers.IO) {
+            LogBook.open(applicationContext)
+            LogBook.collect(applicationContext)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

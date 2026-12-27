@@ -248,7 +248,7 @@ function add() {
     try { await call('add', field.value); play('success'); close(); } catch (error) { play('error'); problem.textContent = explain(error); }
     ok.disabled = false;
   });
-  open(h('h2', {}, t('Thêm máy chủ')), h('p', { class: 'soft' }, t('Dán link máy chủ hoặc link đăng ký'), '. ', t('Hỗ trợ vless, vmess, trojan, ss và link đăng ký https.')), field, problem, h('div', { class: 'buttons' }, !S.account && button('Đăng nhập Neko', signIn, 'sky'), cancel(), ok));
+  open(h('h2', {}, t('Thêm máy chủ')), h('p', { class: 'soft' }, t('Dán link máy chủ hoặc link đăng ký'), '. ', t('Hỗ trợ vless, vmess, trojan, ss và link đăng ký.')), field, problem, h('div', { class: 'buttons' }, !S.account && button('Đăng nhập Neko', signIn, 'sky'), cancel(), ok));
   field.focus();
 }
 /** The customer account of you.nekovpn.org. The password goes to the portal once and is not kept. */

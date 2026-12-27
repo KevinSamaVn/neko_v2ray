@@ -18,6 +18,7 @@ class ConnectionGuardTest {
         var works = true
         var repairs = false
         var probes = 0
+        var receivedByProbe = 0L
         val recoveredAt = mutableListOf<Long>()
         val events = mutableListOf<String>()
 
@@ -26,7 +27,7 @@ class ConnectionGuardTest {
         override fun online() = online
         override fun running() = running
         override fun busy() = busy
-        override fun answers(): Boolean { probes++; return works }
+        override fun answers(): Boolean { probes++; received += receivedByProbe; return works }
         override fun onTrouble() { events += "trouble" }
         override fun onHealthy() { events += "healthy" }
         override fun recover() {
@@ -97,6 +98,14 @@ class ConnectionGuardTest {
         phone.run(3)
         assertEquals(1, phone.recoveredAt.size)
         assertEquals(0, phone.probes)
+    }
+
+    @Test
+    fun `a slow tunnel that still brings data is not cut`() {
+        val phone = Phone().apply { run(60, sending = 10, receiving = 1000); works = false; receivedByProbe = 500 }
+        phone.run(120, sending = 10)
+        assertTrue(phone.probes > 0)
+        assertTrue(phone.recoveredAt.isEmpty())
     }
 
     @Test

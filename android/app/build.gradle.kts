@@ -23,8 +23,8 @@ android {
         applicationId = "org.nekovpn.v2ray"
         minSdk = 24
         targetSdk = 37
-        versionCode = 8
-        versionName = "1.0.8"
+        versionCode = 9
+        versionName = "1.0.9"
         // Another address is only for tests: ./gradlew -PportalUrl=http://10.0.2.2:8433
         buildConfigField("String", "PORTAL_URL", "\"${providers.gradleProperty("portalUrl").getOrElse("https://you.nekovpn.org")}\"")
 

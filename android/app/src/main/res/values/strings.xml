@@ -446,6 +446,10 @@
 
     <string name="import_subscription_success">Subscription imported successfully</string>
     <string name="import_subscription_failure">Import subscription failed</string>
+    <string name="subscription_failed_refused">Saved, but the website refused to send its servers (code %1$d). Ask it whether the link is still valid.</string>
+    <string name="subscription_failed_unreachable">Saved, but the website could not be reached. Check your connection, then update the subscription.</string>
+    <string name="subscription_failed_no_servers">Saved, but what the website sent holds no server this app can use. Ask it for a link for v2rayNG.</string>
+    <string name="import_nothing_found">No server or subscription link found in what you pasted.</string>
     <string name="title_fragment_settings">Fragment and Spoof SNI</string>
     <string name="title_pref_fragment_packets">Fragment Packets</string>
     <string name="title_pref_fragment_length">Fragment Length (min-max)</string>
@@ -899,11 +903,8 @@
     <string name="main_time">Time</string>
     <string name="app_update_title">Neko v2ray %1$s is here</string>
     <string name="app_update_message">You are using %1$s. Please update to the newest version. Your servers and settings stay.</string>
-    <string name="app_update_now">Update now</string>
     <string name="app_update_later">Later</string>
-    <string name="app_update_loading">Downloading %1$d%%</string>
-    <string name="app_update_failed">The file could not be downloaded. You can get it from the release page.</string>
-    <string name="app_update_open_page">Open the page</string>
+    <string name="app_update_hint">The browser downloads the file. When it is done, open the file to install over this version.</string>
     <string name="log_errors">%1$d kind(s) of errors</string>
     <string name="log_no_errors">No errors. Neko is proud~</string>
     <string name="log_all">Whole log, %1$d messages</string>

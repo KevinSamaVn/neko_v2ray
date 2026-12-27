@@ -1,0 +1,588 @@
+decoy222: urgent byte where the kernel copies what it sends
+
+Before 4.17 the kernel sends the pages of sendfile and splice themselves only
+when the network device can gather. Otherwise it copies them, and the
+retransmission repeats the decoy instead of the real ClientHello.
+
+On such a device the ClientHello gets a first extension that names the decoy
+only when a TCP urgent byte is read in line. The server's kernel takes the byte
+out, so the server reads the real name. Needs no root. The kernel is asked once
+for each local address, on a connection of its own.
+---
+diff --git a/transport/internet/decoy/conn_linux.go b/transport/internet/decoy/conn_linux.go
+index ed13f56..126a877 100644
+--- a/transport/internet/decoy/conn_linux.go
++++ b/transport/internet/decoy/conn_linux.go
+@@ -69,6 +69,9 @@ type decoyConn struct {
+ 	sid      atomic.Pointer[[]byte]
+ 	reported atomic.Bool
+ 	closing  atomic.Pointer[unix.TCPInfo]
++	// copies: the kernel copies what it sends, see urgent.go
++	copies bool
++	urgent []byte
+ }
+ 
+ func newDecoyConn(ctx context.Context, conn net.Conn, opt *decoyOption, controllers []Controller) (net.Conn, error) {
+@@ -97,6 +100,7 @@ func newDecoyConn(ctx context.Context, conn net.Conn, opt *decoyOption, controll
+ 	if opt.drop.kind == dropAuto {
+ 		c.key = ttlKey(conn.LocalAddr(), addr)
+ 	}
++	c.copies = kernelCopies(ctx, raw, conn.LocalAddr(), addr, c.ipv6, opt, controllers)
+ 	go warnForeignAddress(ctx, opt.decoy, addr.IP)
+ 	return c, nil
+ }
+@@ -119,6 +123,12 @@ func (c *decoyConn) info() (info *unix.TCPInfo, gone bool) {
+ }
+ 
+ func (c *decoyConn) spoof(p []byte, skip int, first bool) (int, error) {
++	if c.copies {
++		if !first {
++			return c.Conn.Write(p)
++		}
++		return c.sendUrgent(p)
++	}
+ 	plan, ok := buildDecoyPlan(p[skip:], c.opt)
+ 	if !ok {
+ 		return c.unchanged(p, plan.why)
+@@ -325,6 +335,18 @@ type hopProbe struct {
+ // measureHop returns the lowest TTL whose SYN completes, 0 when none does, -1 when the real
+ // socket is closed already. The probes copy its mark, device and local IP to take its route.
+ func measureHop(ctx context.Context, raw syscall.RawConn, remote *net.TCPAddr, ipv6 bool, controllers []Controller) int {
++	h := newHopProbe(ctx, raw, remote, ipv6, controllers)
++	if h == nil {
++		if raw.Control(func(uintptr) {}) != nil {
++			return -1
++		}
++		return 0
++	}
++	return searchHop(h.round)
++}
++
++// newHopProbe returns nil when the real socket is closed or tells too little.
++func newHopProbe(ctx context.Context, raw syscall.RawConn, remote *net.TCPAddr, ipv6 bool, controllers []Controller) *hopProbe {
+ 	h := &hopProbe{ctx: ctx, controllers: controllers, remote: remote.String(), ipv6: ipv6, wait: hopWait}
+ 	var info *unix.TCPInfo
+ 	var err error
+@@ -336,9 +358,9 @@ func measureHop(ctx context.Context, raw syscall.RawConn, remote *net.TCPAddr, i
+ 			}
+ 		}
+ 	}); cerr != nil {
+-		return -1
++		return nil
+ 	} else if err != nil {
+-		return 0
++		return nil
+ 	}
+ 	switch sa := h.local.(type) {
+ 	case *unix.SockaddrInet4:
+@@ -352,13 +374,13 @@ func measureHop(ctx context.Context, raw syscall.RawConn, remote *net.TCPAddr, i
+ 		copy(to.Addr[:], remote.IP.To16())
+ 		h.family, h.network, h.to = unix.AF_INET6, "tcp6", to
+ 	default:
+-		return 0
++		return nil
+ 	}
+ 	// a probe completes one round trip after it left, and the handshake just measured that
+ 	if info != nil && info.Rtt > 0 {
+ 		h.wait = min(hopWait, 2*time.Duration(info.Rtt)*time.Microsecond+100*time.Millisecond)
+ 	}
+-	return searchHop(h.round)
++	return h
+ }
+ 
+ func (h *hopProbe) round(ttls []int) int {
+diff --git a/transport/internet/decoy/export_linux_test.go b/transport/internet/decoy/export_linux_test.go
+new file mode 100644
+index 0000000..1fa1b4d
+--- /dev/null
++++ b/transport/internet/decoy/export_linux_test.go
+@@ -0,0 +1,21 @@
++package decoy
++
++import gonet "net"
++
++// ForceCopies makes connections from the loopback address use the urgent byte.
++func ForceCopies() {
++	oldKernel = func() bool { return true }
++	copying.known["127.0.0.1"] = true
++}
++
++// ServerName returns the name in a ClientHello record.
++func ServerName(record []byte) string {
++	start, end, ok := sniSpan(record)
++	if !ok {
++		return ""
++	}
++	return string(record[start:end])
++}
++
++// SetLabHandshake replaces the plain TLS handshake of the lab where the kernel copies.
++func SetLabHandshake(f func(conn gonet.Conn, name string) (gonet.Conn, error)) { labUTLS = f }
+diff --git a/transport/internet/decoy/lab_linux_test.go b/transport/internet/decoy/lab_linux_test.go
+index d20c5e9..620c1d4 100644
+--- a/transport/internet/decoy/lab_linux_test.go
++++ b/transport/internet/decoy/lab_linux_test.go
+@@ -26,6 +26,11 @@ import (
+ 	"golang.org/x/sys/unix"
+ )
+ 
++// labUTLS is the client for kernels that copy, see urgent_linux_test.go.
++var labUTLS func(conn gonet.Conn, name string) (gonet.Conn, error)
++
++func labCopies() bool { return os.Getenv("XRAY_DECOY_LAB_COPY") == "1" }
++
+ const (
+ 	labBlocked = "blocked-site.example.org"
+ 	labAllowed = "allowed.example.com"
+@@ -112,6 +117,10 @@ func labSetup(t *testing.T) {
+ 		rule("m", "-A", "FORWARD", "-p", "tcp", "--dport", "443", "-m", "string", "--string", labAllowed, "--algo", "bm", "-j", "CONNMARK", "--set-mark", "1")
+ 		rule("m", "-A", "FORWARD", "-p", "tcp", "--dport", "443", "-m", "string", "--string", labBlocked, "--algo", "bm", "-j", "REJECT", "--reject-with", "tcp-reset")
+ 	}
++	if labCopies() {
++		// kernels before 4.17 copy what sendfile sends when the device can't gather
++		labNS(t, "c", "ethtool", "-K", labPrefix+"c1", "sg", "off")
++	}
+ 	labNS(t, "r2", "iptables", "-A", "FORWARD", "-m", "u32", "--u32", "0>>24&0xF=6:15", "-j", "DROP")
+ }
+ 
+@@ -237,6 +246,14 @@ func TestDecoyLab(t *testing.T) {
+ 		scenarios = append(scenarios, scenario{mode: mode + labAllowed, addr: labServer, conns: 3, setup: tbf, undo: untbf})
+ 	}
+ 
++	if labCopies() {
++		scenarios = []scenario{
++			{mode: "hello.2." + labAllowed, addr: labServer, conns: 4},
++			{mode: "hello." + labAllowed, addr: labServer, conns: 2},
++			{mode: "hello.2." + labAllowed, addr: labServer6, conns: 2},
++			{mode: "hello.2." + labAllowed, addr: labServer, noMemfd: "1", conns: 2},
++		}
++	}
+ 	for _, sc := range scenarios {
+ 		if sc.addr == labServer6 && !labHasIPv6() {
+ 			continue
+@@ -256,18 +273,24 @@ func TestDecoyLab(t *testing.T) {
+ 		if err != nil {
+ 			t.Fatalf("%s: %v\n%s", name, err, b)
+ 		}
+-		if want := fmt.Sprint("vmsplice ", sc.noMemfd == "1"); !strings.Contains(b, want) {
++		if want := fmt.Sprint("vmsplice ", sc.noMemfd == "1"); !labCopies() && !strings.Contains(b, want) {
+ 			t.Fatalf("%s: want %q in\n%s", name, want, b)
+ 		}
+-		if o, _ := Parse(sc.mode); o.Drop() == "auto" && !strings.Contains(b, " with ttl 2") {
++		if o, _ := Parse(sc.mode); o.Drop() == "auto" && !labCopies() && !strings.Contains(b, " with ttl 2") {
+ 			t.Fatalf("%s: want the measured hop 4 to give ttl 2 in\n%s", name, b)
+ 		}
+ 		expectSNI(labBlocked, sc.conns)
+ 		if seen := labAllowedSeen(t) - before; seen < sc.conns {
+ 			t.Fatalf("%s: the middlebox saw the decoy on %d of %d connections", name, seen, sc.conns)
+ 		}
++		if labCopies() && strings.Count(b, "with an urgent byte") != sc.conns {
++			t.Fatalf("%s: want the urgent byte in\n%s", name, b)
++		}
+ 		drain()
+ 	}
++	if labCopies() {
++		return
++	}
+ 
+ 	b, _ := client("hello.10."+labAllowed, labServer, "0", 1)
+ 	expectSNI(labAllowed, 1)
+@@ -346,9 +369,15 @@ func labClient(t *testing.T, dialMode string) {
+ 				t.Fatal(err)
+ 			}
+ 		}
+-		c := tls.Client(conn, &tls.Config{ServerName: labBlocked, InsecureSkipVerify: true})
+-		_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+-		if err := c.Handshake(); err != nil {
++		_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
++		var c gonet.Conn
++		if labCopies() {
++			c, err = labUTLS(conn, labBlocked)
++		} else {
++			plain := tls.Client(conn, &tls.Config{ServerName: labBlocked, InsecureSkipVerify: true})
++			c, err = plain, plain.Handshake()
++		}
++		if err != nil {
+ 			time.Sleep(200 * time.Millisecond) // the log is written by another goroutine
+ 			t.Fatal(err)
+ 		}
+diff --git a/transport/internet/decoy/urgent.go b/transport/internet/decoy/urgent.go
+new file mode 100644
+index 0000000..0af0928
+--- /dev/null
++++ b/transport/internet/decoy/urgent.go
+@@ -0,0 +1,55 @@
++package decoy
++
++import "encoding/binary"
++
++// Kernels before 4.17 copy what sendfile and splice send when the network device can't
++// gather, and then a retransmission repeats the decoy. For them the ClientHello itself is
++// written so that it reads differently with one more byte in it: TCP urgent data, which
++// the server's kernel takes out of the stream and a middlebox usually leaves in.
++//
++// The first extension has an unknown type and the length 00 LL. With the urgent byte 00 in
++// between, the length reads 00 00, and what follows are three more extensions: an empty
++// one, the decoy's server name, and one that covers the rest with the real server name.
++
++// UrgentConn is a connection that wants such a ClientHello.
++type UrgentConn interface {
++	// UrgentName is the decoy's name, empty when the connection needs no urgent byte.
++	UrgentName() string
++	// SetUrgent tells the extension, header included, that the ClientHello starts with.
++	SetUrgent(ext []byte)
++}
++
++const urgentAt = 3 // in the extension, between the bytes of its length
++
++// UrgentExtension builds the first extension of hello, a ClientHello without the record
++// header. Its last two bytes, the length of what follows, are still to be set. ok is false
++// when name is too long or hello is malformed.
++func UrgentExtension(hello []byte, name string) (ext []byte, ok bool) {
++	defer func() {
++		if recover() != nil {
++			ext, ok = nil, false
++		}
++	}()
++	n := len(name)
++	size := 3 + tlsExtensionHeader + 5 + n + tlsExtensionHeader
++	if n == 0 || size > 255 {
++		return nil, false
++	}
++	record := append(make([]byte, tlsRecordHeader), hello...)
++	at, end := helloExtensions(record)
++	seen, _ := extensionTypes(record, at, end)
++	spare := spareType(seen)
++	u := func(v int) []byte { return binary.BigEndian.AppendUint16(nil, uint16(v)) }
++	ext = append(append(ext, spare...), u(size)...)
++	ext = append(ext, 0xfa, 0, 0)
++	ext = append(append(append(ext, 0, 0), u(n+5)...), u(n+3)...)
++	ext = append(append(append(ext, 0), u(n)...), name...)
++	return append(ext, 0, 21, 0, 0), true
++}
++
++// UrgentEnd tells where the first extension of hello ends.
++func UrgentEnd(hello []byte) int {
++	at, _ := helloExtensions(append(make([]byte, tlsRecordHeader), hello...))
++	at += 2 - tlsRecordHeader
++	return at + tlsExtensionHeader + u16(hello, at+2)
++}
+diff --git a/transport/internet/decoy/urgent_linux.go b/transport/internet/decoy/urgent_linux.go
+new file mode 100644
+index 0000000..b6a3dbd
+--- /dev/null
++++ b/transport/internet/decoy/urgent_linux.go
+@@ -0,0 +1,149 @@
++//go:build linux
++
++package decoy
++
++import (
++	"bytes"
++	"context"
++	"fmt"
++	"sync"
++	"syscall"
++
++	"github.com/xtls/xray-core/common/errors"
++	"github.com/xtls/xray-core/common/net"
++	"golang.org/x/sys/unix"
++)
++
++var copying = struct {
++	sync.Mutex
++	known map[string]bool
++}{known: map[string]bool{}}
++
++var oldKernel = sync.OnceValue(func() bool {
++	var uts unix.Utsname
++	var major, minor int
++	if unix.Uname(&uts) != nil {
++		return false
++	}
++	n, _ := fmt.Sscanf(unix.ByteSliceToString(uts.Release[:]), "%d.%d", &major, &minor)
++	return n == 2 && (major < 4 || major == 4 && minor < 17)
++})
++
++func localIP(addr net.Addr) string {
++	host, _, _ := net.SplitHostPort(addr.String())
++	return host
++}
++
++// kernelCopies tells whether the kernel copies the pages of a sendfile on the way raw
++// takes, so that a decoy can't be swapped. The answer holds for the local address.
++func kernelCopies(ctx context.Context, raw syscall.RawConn, local net.Addr, remote *net.TCPAddr, ipv6 bool, opt *decoyOption, controllers []Controller) bool {
++	if !oldKernel() {
++		return false
++	}
++	key := localIP(local)
++	copying.Lock()
++	defer copying.Unlock()
++	if copies, ok := copying.known[key]; ok {
++		return copies
++	}
++	data := opt.raw
++	if opt.decoy != "" {
++		data, _ = freshHello(opt.decoy)
++	}
++	h := newHopProbe(ctx, raw, remote, ipv6, controllers)
++	if h == nil || len(data) == 0 {
++		return false
++	}
++	copies, err := h.copies(data)
++	if err != nil {
++		errors.LogInfo(ctx, "Decoy222: can't tell whether the kernel copies: ", err)
++		return false
++	}
++	errors.LogInfo(ctx, "Decoy222: the kernel copies what it sends from ", key, ": ", copies)
++	copying.known[key] = copies
++	return copies
++}
++
++// copies sends data with TTL 1 on a connection of its own. While it waits for its
++// acknowledgement, the kernel refuses to seal pages it still refers to.
++func (h *hopProbe) copies(data []byte) (bool, error) {
++	fd, err := unix.Socket(h.family, unix.SOCK_STREAM|unix.SOCK_NONBLOCK|unix.SOCK_CLOEXEC, 0)
++	if err != nil {
++		return false, err
++	}
++	defer unix.Close(fd)
++	const usual = 64
++	if err := h.connect(fd, usual); err != nil && err != unix.EINPROGRESS {
++		return false, err
++	}
++	if pollHop([]int{fd}, []int{usual}, h.wait) == 0 {
++		return false, errors.New("no connection")
++	}
++	mem, err := decoyMemfdCreate("xray-decoy", unix.MFD_CLOEXEC|unix.MFD_ALLOW_SEALING)
++	if err != nil {
++		// no way to ask: few devices with a kernel that old can gather
++		return true, nil
++	}
++	defer unix.Close(mem)
++	if _, err := unix.Write(mem, data); err != nil {
++		return false, err
++	}
++	level, opt := ttlSockopt(h.ipv6)
++	if err := unix.SetsockoptInt(fd, level, opt, 1); err != nil {
++		return false, err
++	}
++	var off int64
++	_, err = unix.Sendfile(fd, mem, &off, len(data))
++	if err == nil {
++		_, err = unix.FcntlInt(uintptr(mem), unix.F_ADD_SEALS, unix.F_SEAL_WRITE)
++	}
++	// the reset must reach the server
++	_ = unix.SetsockoptInt(fd, level, opt, usual)
++	_ = unix.SetsockoptLinger(fd, unix.SOL_SOCKET, unix.SO_LINGER, &unix.Linger{Onoff: 1})
++	if err == unix.EBUSY {
++		return false, nil
++	}
++	return err == nil, err
++}
++
++func (c *decoyConn) UrgentName() string {
++	if !c.copies {
++		return ""
++	}
++	return c.opt.decoy
++}
++
++func (c *decoyConn) SetUrgent(ext []byte) { c.urgent = ext }
++
++// sendUrgent sends the ClientHello p with the urgent byte in its first extension. The real
++// server name, the last extension, goes in a segment of its own.
++func (c *decoyConn) sendUrgent(p []byte) (int, error) {
++	at := bytes.Index(p, c.urgent)
++	name, _, ok := sniSpan(p)
++	if len(c.urgent) == 0 || at < 0 || !ok || name-sniNameAt < at+len(c.urgent) {
++		return c.unchanged(p, "this kernel copies what it sends, and the ClientHello has no place for an urgent byte")
++	}
++	at += urgentAt
++	head := append(append([]byte{}, p[:at]...), 0)
++	sent := 0
++	err := writeAll(c.raw, "send", func(fd int) (bool, error) {
++		n, err := unix.SendmsgN(fd, head[sent:], nil, nil, unix.MSG_OOB|unix.MSG_NOSIGNAL)
++		sent += max(n, 0)
++		return sent >= len(head), err
++	})
++	if err != nil {
++		c.Conn.Close()
++		return min(sent, at), err
++	}
++	for _, part := range [][]byte{p[at : name-sniNameAt], p[name-sniNameAt:]} {
++		n, err := c.Conn.Write(part)
++		if at += n; err != nil {
++			return at, err
++		}
++	}
++	Count("urgent")
++	errors.LogInfo(c.ctx, "Decoy222: decoy sent to ", c.addr, " with an urgent byte")
++	return len(p), nil
++}
++
++var _ UrgentConn = (*decoyConn)(nil)
+diff --git a/transport/internet/decoy/urgent_linux_test.go b/transport/internet/decoy/urgent_linux_test.go
+new file mode 100644
+index 0000000..3b2f52c
+--- /dev/null
++++ b/transport/internet/decoy/urgent_linux_test.go
+@@ -0,0 +1,89 @@
++package decoy_test
++
++import (
++	"context"
++	gotls "crypto/tls"
++	"io"
++	"net"
++	"net/http/httptest"
++	"syscall"
++	"testing"
++	"time"
++
++	"github.com/xtls/xray-core/transport/internet/decoy"
++	"github.com/xtls/xray-core/transport/internet/tls"
++)
++
++func init() {
++	decoy.SetLabHandshake(func(conn net.Conn, name string) (net.Conn, error) {
++		c := tls.UClient(conn, &gotls.Config{ServerName: name, InsecureSkipVerify: true}, tls.GetFingerprint("chrome")).(*tls.UConn)
++		return c, c.WebsocketHandshakeContext(context.Background())
++	})
++}
++
++const (
++	urgentReal  = "real.example.com"
++	urgentDecoy = "decoy.example.org"
++)
++
++func urgentDial(t *testing.T, addr, fingerprint string) (*tls.UConn, net.Conn) {
++	t.Helper()
++	conn, err := net.Dial("tcp", addr)
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { conn.Close() })
++	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
++	spoofed, err := tls.WrapWithSpoof(conn, urgentDecoy, "decoy222", 0, 1, urgentReal)
++	if err != nil {
++		t.Fatal(err)
++	}
++	return tls.UClient(spoofed, &gotls.Config{ServerName: urgentReal, InsecureSkipVerify: true}, tls.GetFingerprint(fingerprint)).(*tls.UConn), conn
++}
++
++// The server reads the real name, a middlebox that keeps the urgent byte the decoy's.
++func TestUrgentByte(t *testing.T) {
++	decoy.ForceCopies()
++	names := make(chan string, 1)
++	server := httptest.NewUnstartedServer(nil)
++	server.TLS = &gotls.Config{GetConfigForClient: func(h *gotls.ClientHelloInfo) (*gotls.Config, error) {
++		names <- h.ServerName
++		return nil, nil
++	}}
++	server.StartTLS()
++	defer server.Close()
++
++	inline := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) (err error) {
++		_ = c.Control(func(fd uintptr) { err = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_OOBINLINE, 1) })
++		return err
++	}}
++	middlebox, err := inline.Listen(context.Background(), "tcp", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer middlebox.Close()
++
++	for _, fingerprint := range []string{"chrome", "firefox", "safari", "ios", "android", "edge", "randomized"} {
++		c, _ := urgentDial(t, server.Listener.Addr().String(), fingerprint)
++		if err := c.WebsocketHandshakeContext(context.Background()); err != nil {
++			t.Fatalf("%s: %v", fingerprint, err)
++		}
++		if name := <-names; name != urgentReal {
++			t.Fatalf("%s: the server got %q", fingerprint, name)
++		}
++
++		c, raw := urgentDial(t, middlebox.Addr().String(), fingerprint)
++		go c.HandshakeContext(context.Background())
++		seen, err := middlebox.Accept()
++		if err != nil {
++			t.Fatal(err)
++		}
++		_ = seen.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
++		record, _ := io.ReadAll(seen)
++		seen.Close()
++		raw.Close()
++		if name := decoy.ServerName(record); name != urgentDecoy {
++			t.Fatalf("%s: a middlebox sees %q in %d bytes", fingerprint, name, len(record))
++		}
++	}
++}
+diff --git a/transport/internet/tls/decoy222.go b/transport/internet/tls/decoy222.go
+index 25370da..06b3240 100644
+--- a/transport/internet/tls/decoy222.go
++++ b/transport/internet/tls/decoy222.go
+@@ -3,8 +3,10 @@ package tls
+ import (
+ 	"context"
+ 	"net"
++	"slices"
+ 	"strconv"
+ 
++	utls "github.com/refraction-networking/utls"
+ 	"github.com/xtls/xray-core/common/errors"
+ 	"github.com/xtls/xray-core/transport/internet/decoy"
+ )
+@@ -22,3 +24,39 @@ func wrapDecoy222(c net.Conn, sni string, ttl uint8) (net.Conn, error) {
+ 	}
+ 	return decoy.NewConn(context.Background(), c, opt, decoy.DialControllers())
+ }
++
++// prepareUrgent gives the ClientHello the extension that decoy222 needs on old kernels, see
++// decoy/urgent.go: first the extension with the decoy, last the real server name.
++func (c *UConn) prepareUrgent() error {
++	conn, ok := c.NetConn().(decoy.UrgentConn)
++	if !ok || conn.UrgentName() == "" || c.ClientHelloID == utls.HelloGolang {
++		return nil
++	}
++	if err := c.BuildHandshakeState(); err != nil {
++		return err
++	}
++	isName := func(e utls.TLSExtension) bool { _, ok := e.(*utls.SNIExtension); return ok }
++	at := slices.IndexFunc(c.Extensions, isName)
++	data, ok := decoy.UrgentExtension(c.HandshakeState.Hello.Raw, conn.UrgentName())
++	if at < 0 || !ok {
++		return nil
++	}
++	name := c.Extensions[at]
++	first := &utls.GenericExtension{Id: uint16(data[0])<<8 | uint16(data[1]), Data: data[4:]}
++	c.Extensions = slices.Insert(slices.Delete(c.Extensions, at, at+1), 0, utls.TLSExtension(first))
++	last := len(c.Extensions)
++	// a pre-shared key must stay the last
++	if _, ok := c.Extensions[last-1].(utls.PreSharedKeyExtension); ok {
++		last--
++	}
++	c.Extensions = slices.Insert(c.Extensions, last, name)
++	if err := c.BuildHandshakeState(); err != nil {
++		return err
++	}
++	// the hello has its final length now
++	hello := c.HandshakeState.Hello.Raw
++	rest := len(hello) - decoy.UrgentEnd(hello) - 1
++	first.Data[len(first.Data)-2], first.Data[len(first.Data)-1] = byte(rest>>8), byte(rest)
++	conn.SetUrgent(append(append([]byte{}, data[:4]...), first.Data...))
++	return c.BuildHandshakeState()
++}
+diff --git a/transport/internet/tls/tls.go b/transport/internet/tls/tls.go
+index aa5bbf7..a5a8860 100644
+--- a/transport/internet/tls/tls.go
++++ b/transport/internet/tls/tls.go
+@@ -137,6 +137,9 @@ func (c *UConn) HandshakeContext(ctx context.Context) error {
+ 	// https://github.com/chromium/chromium/blob/94dd3627e9794fa2ad276da86422cf61f5cd4578/net/socket/tls_stream_attempt.h#L36-L37
+ 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+ 	defer cancel()
++	if err := c.prepareUrgent(); err != nil {
++		return err
++	}
+ 	return c.UConn.HandshakeContext(ctx)
+ }
+ 

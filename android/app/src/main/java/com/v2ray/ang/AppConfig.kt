@@ -33,6 +33,7 @@ object AppConfig {
     const val PREF_AUTO_CONNECT = "pref_auto_connect_mobile"
     const val PREF_MUX_SERVERS = "pref_mux_servers"
     const val PREF_UPDATE_LATER = "pref_update_later"
+    const val PREF_LAST_SERVER_IPS = "pref_last_server_ips"
     const val PREF_SOUND_EFFECTS = "pref_sound_effects"
     const val PREF_BACKGROUND_FILE = "pref_background_file"
     const val PREF_BACKGROUND_DIM = "pref_background_dim"
@@ -164,6 +165,9 @@ object AppConfig {
      * "v2rayNG/x.y.z", so this keeps the upstream name and version instead of this app's own.
      */
     const val SUBSCRIPTION_USER_AGENT = "v2rayNG/2.4.8"
+
+    /** The ones after the first are asked for when it brings no servers. */
+    val SUBSCRIPTION_USER_AGENTS = listOf(SUBSCRIPTION_USER_AGENT, "v2rayN/7.16", "Shadowrocket/2615")
     const val DELAY_TEST_URL = "https://www.gstatic.com/generate_204"
     const val DELAY_TEST_URL2 = "https://www.google.com/generate_204"
     const val OBSERVATORY_LEAST_PING_INTERVAL = "3m"

@@ -89,9 +89,14 @@ class ConnectionGuard(
         val suspicious = !source.running() || detector.observe(now, source.sent(), source.received(), woken)
         if (!suspicious) return
         // A second try, so that one lost packet does not cut every connection of every app.
-        if (source.running() && (source.answers() || source.answers())) {
-            if (detector.healthy(clock())) source.onHealthy()
-            return
+        if (source.running()) {
+            val before = source.received()
+            if (source.answers() || source.answers()) {
+                if (detector.healthy(clock())) source.onHealthy()
+                return
+            }
+            // Slow, not dead: other connections got data meanwhile, and a restart would cut them.
+            if (!detector.inTrouble && source.received() != before) return
         }
         if (!source.online() || source.busy()) return
         val first = !detector.inTrouble
@@ -104,7 +109,7 @@ class ConnectionGuard(
 /** Decides when silence is suspicious and how often a repair may be tried. Times are in milliseconds. */
 internal class StallDetector {
     companion object {
-        const val SILENCE_MS = 9_000L
+        const val SILENCE_MS = 6_000L
         const val MIN_SENT = 4L
 
         /** Sending without an answer can be normal (a game server is down): then ask rarely. */

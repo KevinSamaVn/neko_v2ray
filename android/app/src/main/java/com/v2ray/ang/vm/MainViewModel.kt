@@ -1,5 +1,6 @@
 package com.v2ray.ang.vm
 
+import com.v2ray.ang.dto.ImportResult
 import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -706,7 +707,7 @@ class MainViewModel(
         launchLoading {
             withContext(ioDispatcher) {
                 try {
-                    val (count, countSub) = importBatchConfigFromText(
+                    val (count, countSub, update) = importBatchConfigFromText(
                         configText, uiState.value.selectedGroupId, true
                     )
                     when {
@@ -715,8 +716,13 @@ class MainViewModel(
                             setupGroupTab(forceRefresh = true)
                         }
 
-                        countSub > 0 -> setupGroupTab(forceRefresh = true)
-                        else -> toastError(R.string.toast_failure)
+                        countSub > 0 -> {
+                            update.failure?.let { toastError(getString(it.kind.text, it.code)) }
+                                ?: toast(getString(R.string.title_import_config_count, update.configCount))
+                            setupGroupTab(forceRefresh = true)
+                        }
+
+                        else -> toastError(R.string.import_nothing_found)
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -1238,7 +1244,7 @@ class MainViewModel(
         server: String?,
         subscriptionId: String,
         updateUI: Boolean
-    ): Pair<Int, Int> = AngConfigManager.importBatchConfig(server, subscriptionId, updateUI)
+    ): ImportResult = AngConfigManager.importBatchConfig(server, subscriptionId, updateUI)
 
 
     private fun shareNonCustomConfigsToClipboard(guids: List<String>): Int =

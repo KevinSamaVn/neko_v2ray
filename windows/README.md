@@ -30,7 +30,7 @@ Cần Windows 10 hoặc 11 bản 64-bit (x64) và Microsoft Edge WebView2, Windo
 Trên Linux, cần Go 1.27, git, unzip, zip và NSIS:
 
 ```bash
-VERSION=1.0.8 windows/scripts/build.sh   # ra windows/dist/
+VERSION=1.0.9 windows/scripts/build.sh   # ra windows/dist/
 cd windows && go test ./internal/...
 ```
 

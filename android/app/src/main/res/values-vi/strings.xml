@@ -444,6 +444,10 @@
 
     <string name="import_subscription_success">Nhập gói đăng ký thành công!</string>
     <string name="import_subscription_failure">Nhập gói đăng ký không thành công!</string>
+    <string name="subscription_failed_refused">Đã lưu link, nhưng trang web không chịu gửi máy chủ (mã %1$d). Hãy hỏi bên bán xem link còn hạn không.</string>
+    <string name="subscription_failed_unreachable">Đã lưu link, nhưng chưa kết nối được tới trang web. Hãy kiểm tra mạng rồi bấm cập nhật gói đăng ký.</string>
+    <string name="subscription_failed_no_servers">Đã lưu link, nhưng trang web gửi về nội dung app không đọc được. Hãy xin link dành cho v2rayNG.</string>
+    <string name="import_nothing_found">Không thấy link máy chủ hay link đăng ký nào trong nội dung vừa dán.</string>
     <string name="title_fragment_settings">Phân mảnh (Fragment) và Spoof SNI</string>
     <string name="title_pref_fragment_packets">Gói tin cần phân mảnh</string>
     <string name="title_pref_fragment_length">Độ dài phân mảnh (tối thiểu-tối đa)</string>
@@ -895,11 +899,8 @@
     <string name="main_time">Thời gian</string>
     <string name="app_update_title">Đã có Neko v2ray %1$s</string>
     <string name="app_update_message">Bạn đang dùng bản %1$s. Cập nhật phiên bản mới nhất để sử dụng nhé, máy chủ và cài đặt vẫn giữ nguyên.</string>
-    <string name="app_update_now">Cập nhật ngay</string>
     <string name="app_update_later">Để sau</string>
-    <string name="app_update_loading">Đang tải %1$d%%</string>
-    <string name="app_update_failed">Chưa tải được file. Bạn có thể tải ở trang phát hành.</string>
-    <string name="app_update_open_page">Mở trang tải</string>
+    <string name="app_update_hint">Trình duyệt sẽ tải file về. Tải xong, bạn mở file đó để cài đè lên bản này.</string>
     <string name="log_errors">%1$d loại lỗi</string>
     <string name="log_no_errors">Không có lỗi nào, Neko tự hào ghê~</string>
     <string name="log_all">Toàn bộ nhật ký, %1$d dòng</string>

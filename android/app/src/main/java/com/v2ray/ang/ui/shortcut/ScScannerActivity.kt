@@ -27,9 +27,12 @@ class ScScannerActivity : HelperBaseComponentActivity() {
     private fun importQRcode() {
         launchQRCodeScanner { scanResult ->
             if (scanResult != null) {
-                val (count, countSub) = AngConfigManager.importBatchConfig(scanResult, "", false)
+                val (count, countSub, update) = AngConfigManager.importBatchConfig(scanResult, "", false)
 
-                if (count + countSub > 0) {
+                val failure = update.failure
+                if (failure != null) {
+                    toastError(getString(failure.kind.text, failure.code))
+                } else if (count + countSub > 0) {
                     toastSuccess(R.string.toast_success)
                 } else {
                     toastError(R.string.toast_failure)

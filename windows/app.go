@@ -38,8 +38,6 @@ var (
 	errNoAnswer  = errors.New("Máy chủ không trả lời.")
 	errUnread    = errors.New("Không đọc được link này.")
 	errKnown     = errors.New("Các máy chủ này đã có sẵn.")
-	errKnownSub  = errors.New("Link đăng ký này đã có sẵn.")
-	errNotHTTPS  = errors.New("Link đăng ký phải bắt đầu bằng https://")
 	errNoPicture = errors.New("Link này không phải là ảnh.")
 	errAddress   = errors.New("Địa chỉ hoặc cổng không hợp lệ.")
 	errNewPlace  = errors.New("Hãy nhập đúng tên miền hoặc IP, không kèm https:// và cổng.")
@@ -455,7 +453,8 @@ func (a *App) together(ids []string) error {
 // add takes share links, or the address of a subscription.
 func (a *App) add(text string) error {
 	text = strings.TrimSpace(text)
-	if !strings.HasPrefix(strings.ToLower(text), "http") {
+	link, name := neko.FindSubscription(text)
+	if link == "" {
 		found := neko.ParseLinks(text)
 		if len(found) == 0 {
 			return errUnread
@@ -467,17 +466,14 @@ func (a *App) add(text string) error {
 			return nil
 		})
 	}
-	if !strings.HasPrefix(strings.ToLower(text), "https://") {
-		return errNotHTTPS
-	}
 	a.mu.Lock()
-	known := slices.ContainsFunc(a.data.Subscriptions, func(s neko.Subscription) bool { return s.URL == text })
-	a.mu.Unlock()
-	if known {
-		return errKnownSub
+	known := slices.IndexFunc(a.data.Subscriptions, func(s neko.Subscription) bool { return s.URL == link })
+	sub := neko.Subscription{ID: neko.NewID(), Name: name, URL: link}
+	if known >= 0 {
+		sub = a.data.Subscriptions[known]
 	}
-	name, _, _ := strings.Cut(text[len("https://"):], "/")
-	return a.refresh(neko.Subscription{ID: neko.NewID(), Name: name, URL: text})
+	a.mu.Unlock()
+	return a.refresh(sub)
 }
 
 func (a *App) refresh(sub neko.Subscription) error {

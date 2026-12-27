@@ -208,7 +208,8 @@ object Utils {
     fun openUri(context: Context, uriString: String) {
         try {
             val uri = uriString.toUri()
-            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+            // The flag: a context that is no activity can't open one without it.
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to open URI", e)
         }
@@ -347,8 +348,10 @@ object Utils {
      * @return The URL string with illegal characters replaced.
      */
     fun fixIllegalUrl(str: String): String {
-        return str.replace(" ", "%20")
-            .replace("|", "%7C")
+        val hash = str.indexOf('#')
+        val whole = if (hash < 0) str else str.substring(0, hash + 1) + str.substring(hash + 1).replace("#", "%23")
+        return whole.replace(Regex("%(?![0-9A-Fa-f]{2})"), "%25")
+            .replace(Regex("[\\p{Z}\\p{Cc}\"<>\\\\^`{|}]")) { URLEncoder.encode(it.value, "UTF-8").replace("+", "%20") }
     }
 
     /**

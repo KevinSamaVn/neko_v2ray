@@ -7,10 +7,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class AppUpdateTest {
-    private val sum = "a".repeat(64)
-
     private fun asset(name: String) =
-        """{"name":"$name","size":9,"digest":"sha256:$sum","browser_download_url":"https://github.com/x/$name"}"""
+        """{"name":"$name","browser_download_url":"https://github.com/x/$name"}"""
 
     @Test
     fun picksTheFileForThePhone() {
@@ -19,8 +17,8 @@ class AppUpdateTest {
         val release = AppUpdate.parse(json, listOf("arm64-v8a", "armeabi-v7a"))!!
         assertEquals("1.0.9", release.version)
         assertEquals("New\n• Fast site", release.notes)
-        assertEquals(AppUpdate.Apk("https://github.com/x/Android_Neko_v2ray_1.0.9_arm64-v8a.apk", 9, sum), release.apk)
-        assertTrue(AppUpdate.parse(json, listOf("x86_64"))!!.apk!!.url.endsWith("universal.apk"))
+        assertEquals("https://github.com/x/Android_Neko_v2ray_1.0.9_arm64-v8a.apk", release.apk)
+        assertTrue(AppUpdate.parse(json, listOf("x86_64"))!!.apk!!.endsWith("universal.apk"))
     }
 
     @Test

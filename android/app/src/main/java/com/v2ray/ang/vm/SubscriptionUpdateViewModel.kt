@@ -43,7 +43,10 @@ class SubscriptionUpdateViewModel(application: Application) : BaseViewModel(appl
                     }
                 }
 
+                val failure = result.failure
                 when {
+                    subId != null && failure != null -> toastError(getString(failure.kind.text, failure.code))
+
                     result.successCount + result.failureCount + result.skipCount == 0 ->
                         toast(R.string.title_update_subscription_no_subscription)
 

@@ -197,12 +197,19 @@ func (d *Data) Replace(sub Subscription, found []Server) {
 
 // Fetch downloads a page of at most limit bytes.
 func Fetch(ctx context.Context, url string, limit int64) ([]byte, http.Header, error) {
+	return fetchAs(ctx, agents[0], url, limit)
+}
+
+// Panels choose the format by this name. The first gets plain share links from most; the others are
+// for panels that refuse it or answer in another app's format.
+var agents = []string{"v2rayNG/2.4.8 NekoV2ray-Windows", "v2rayN/7.16", "Shadowrocket/2615"}
+
+func fetchAs(ctx context.Context, agent, url string, limit int64) ([]byte, http.Header, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, nil, ErrDownload
 	}
-	// Panels choose the format by this name. This one gets plain share links.
-	req.Header.Set("User-Agent", "v2rayNG/2.4.8 NekoV2ray-Windows")
+	req.Header.Set("User-Agent", agent)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, nil, ErrDownload
@@ -223,17 +230,26 @@ func Fetch(ctx context.Context, url string, limit int64) ([]byte, http.Header, e
 
 // Download gets the servers of a subscription and fills in what the panel says about its use.
 func Download(ctx context.Context, sub *Subscription) ([]Server, error) {
-	body, header, err := Fetch(ctx, sub.URL, 10<<20)
-	if err != nil {
-		return nil, err
+	var failure error
+	for _, agent := range agents {
+		body, header, err := fetchAs(ctx, agent, sub.URL, 10<<20)
+		if err == nil {
+			if found := ParseLinks(string(body)); len(found) > 0 {
+				sub.readUsage(header.Get("Subscription-Userinfo"))
+				sub.Updated = time.Now()
+				return found, nil
+			}
+			err = ErrEmpty
+		}
+		if failure == nil || errors.Is(err, ErrEmpty) {
+			failure = err
+		}
+		// no answer at all: another name changes nothing
+		if err == ErrDownload {
+			break
+		}
 	}
-	found := ParseLinks(string(body))
-	if len(found) == 0 {
-		return nil, ErrEmpty
-	}
-	sub.readUsage(header.Get("Subscription-Userinfo"))
-	sub.Updated = time.Now()
-	return found, nil
+	return nil, failure
 }
 
 func (sub *Subscription) readUsage(info string) {

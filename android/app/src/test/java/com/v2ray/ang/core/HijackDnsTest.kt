@@ -55,9 +55,26 @@ class HijackDnsTest {
     @Test
     fun `private dns goes through the proxy before every other rule`() {
         val config = config(direct)
-        CoreConfigManager.configurePrivateDns(config, balancerTag = null, enabled = true)
+        CoreConfigManager.configurePrivateDns(config, balancerTag = null, enabled = true, ownServers = emptyList())
         assertEquals("853" to AppConfig.TAG_PROXY, config.routing.rules.first().let { it.port to it.outboundTag })
-        CoreConfigManager.configurePrivateDns(config, balancerTag = "together", enabled = true)
+        CoreConfigManager.configurePrivateDns(config, balancerTag = "together", enabled = true, ownServers = emptyList())
         assertEquals("together" to null, config.routing.rules.first().let { it.balancerTag to it.outboundTag })
+    }
+
+    @Test
+    fun `without a provider the own name servers refuse private dns`() {
+        val config = config(direct)
+        CoreConfigManager.configurePrivateDns(config, balancerTag = "together", enabled = true, ownServers = listOf("1.1.1.1"))
+        val (own, others) = config.routing.rules
+        assertEquals(listOf(listOf("1.1.1.1"), "853", AppConfig.TAG_BLOCKED, null), listOf(own.ip, own.port, own.outboundTag, own.balancerTag))
+        assertEquals(listOf(null, "853", "together"), listOf(others.ip, others.port, others.balancerTag))
+    }
+
+    @Test
+    fun `a dead tunnel tries another address of the server`() {
+        val ips = listOf("1.1.1.1", "1.1.1.2", "2001:db8::1")
+        assertEquals(ips, CoreConfigManager.turned(ips, 2))
+        assertEquals(listOf("1.1.1.2", "1.1.1.1", "2001:db8::1"), CoreConfigManager.turned(ips, 1))
+        assertEquals(emptyList<String>(), CoreConfigManager.turned(emptyList(), 1))
     }
 }

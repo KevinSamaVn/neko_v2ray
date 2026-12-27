@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.text.TextUtils
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.core.CoreConfigManager
+import com.v2ray.ang.dto.ImportResult
+import com.v2ray.ang.dto.SubscriptionFailure
 import com.v2ray.ang.dto.SubscriptionUpdateResult
 import com.v2ray.ang.dto.UrlContentRequest
 import com.v2ray.ang.dto.entities.ProfileItem
@@ -30,9 +32,9 @@ import com.v2ray.ang.util.HttpUtil
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.QRCodeDecoder
+import com.v2ray.ang.util.SubLinks
 import com.v2ray.ang.util.Utils
 import okhttp3.Headers
-import java.net.URI
 
 object AngConfigManager {
 
@@ -185,9 +187,9 @@ object AngConfigManager {
      * @param server The server string.
      * @param subid The subscription ID.
      * @param append Whether to append the configurations.
-     * @return A pair containing the number of configurations and subscriptions imported.
+     * @return The number of configurations and subscriptions imported, and how the subscriptions downloaded.
      */
-    fun importBatchConfig(server: String?, subid: String, append: Boolean): Pair<Int, Int> {
+    fun importBatchConfig(server: String?, subid: String, append: Boolean): ImportResult {
         return try {
             var count = parseBatchConfig(Base64Util.decode(server), subid, append)
             if (count <= 0) {
@@ -197,46 +199,17 @@ object AngConfigManager {
                 count = parseCustomConfigServer(server, subid, append)
             }
 
-            var countSub = parseBatchSubscription(server)
-            if (countSub <= 0) {
-                countSub = parseBatchSubscription(Base64Util.decode(server))
-            }
-            if (countSub > 0) {
-                updateConfigViaSubAll()
-            }
+            var urls = SubLinks.find(server)
+            if (urls.isEmpty()) urls = SubLinks.find(Base64Util.decode(server))
+            val guids = urls.map(::importUrlAsSubscription)
+            val update = MmkvManager.decodeSubscriptions().filter { it.guid in guids }
+                .fold(SubscriptionUpdateResult()) { sum, sub -> sum + updateConfigViaSub(sub) }
 
-            count to countSub
+            ImportResult(count, guids.size, update)
         } catch (e: ProfileStorageException) {
             LogUtil.e(AppConfig.TAG, "Failed to store imported profiles", e)
-            0 to 0
+            ImportResult(0, 0)
         }
-    }
-
-    /**
-     * Parses a batch of subscriptions.
-     *
-     * @param servers The servers string.
-     * @return The number of subscriptions parsed.
-     */
-    private fun parseBatchSubscription(servers: String?): Int {
-        try {
-            if (servers == null) {
-                return 0
-            }
-
-            var count = 0
-            servers.lines()
-                .distinct()
-                .forEach { str ->
-                    if (Utils.isValidSubUrl(str)) {
-                        count += importUrlAsSubscription(str)
-                    }
-                }
-            return count
-        } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to parse batch subscription", e)
-        }
-        return 0
     }
 
     /**
@@ -259,6 +232,7 @@ object AngConfigManager {
             val v2raynLines = mutableListOf<String>()
 
             servers.lines()
+                .map { it.trim() }
                 .distinct()
                 .reversed()
                 .forEach {
@@ -437,7 +411,7 @@ object AngConfigManager {
             }
 
             val config = configFmtParsers.firstNotNullOfOrNull { (scheme, parser) ->
-                if (str.startsWith(scheme)) parser(str) else null
+                if (str.startsWith(scheme, ignoreCase = true)) parser(scheme + str.substring(scheme.length)) else null
             }
 
             if (config == null) {
@@ -525,45 +499,40 @@ object AngConfigManager {
                 )
             }
 
-            var configText = try {
-                val httpPort = SettingsManager.getHttpPort()
-                HttpUtil.getUrlContentWithUserAgent(
-                    UrlContentRequest(
-                        url = url,
-                        userAgent = userAgent,
-                        requestHeaders = requestHeaders,
-                        timeout = 15000,
-                        httpPort = httpPort,
-                        proxyUsername = proxyUsername,
-                        proxyPassword = proxyPassword
-                    ),
-                    captureUsageInfo
-                )
-            } catch (e: Exception) {
-                // Usual while the VPN is off; the direct way follows.
-                LogUtil.i(AppConfig.ANG_PACKAGE, "Update subscription: proxy not ready or other error", e)
-                ""
-            }
-            if (configText.isEmpty()) {
-                configText = try {
-                    HttpUtil.getUrlContentWithUserAgent(
-                        UrlContentRequest(
-                            url = url,
-                            userAgent = userAgent,
-                            requestHeaders = requestHeaders
-                        ),
-                        captureUsageInfo
-                    )
-                } catch (e: Exception) {
-                    LogUtil.e(AppConfig.TAG, "Update subscription: Failed to get URL content with user agent", e)
-                    ""
+            var count = 0
+            var failure = SubscriptionFailure(SubscriptionFailure.Kind.UNREACHABLE)
+            // Some panels refuse a name they don't know or answer it in another app's format.
+            val agents = if (userAgent.isNullOrBlank()) AppConfig.SUBSCRIPTION_USER_AGENTS else listOf(userAgent)
+            search@ for (agent in agents) {
+                for (httpPort in listOf(SettingsManager.getHttpPort(), 0)) {
+                    val text = try {
+                        HttpUtil.getUrlContentWithUserAgent(
+                            UrlContentRequest(
+                                url = url,
+                                userAgent = agent,
+                                requestHeaders = requestHeaders,
+                                timeout = 15000,
+                                httpPort = httpPort,
+                                proxyUsername = proxyUsername.takeIf { httpPort != 0 },
+                                proxyPassword = proxyPassword.takeIf { httpPort != 0 }
+                            ),
+                            captureUsageInfo
+                        )
+                    } catch (e: HttpUtil.StatusException) {
+                        LogUtil.i(AppConfig.TAG, "Update subscription: the website answered ${e.code}")
+                        failure = SubscriptionFailure(SubscriptionFailure.Kind.REFUSED, e.code)
+                        continue
+                    } catch (e: Exception) {
+                        // Usual for the proxy while the VPN is off; the direct way follows.
+                        LogUtil.i(AppConfig.TAG, "Update subscription: no answer", e)
+                        continue
+                    }
+                    count = parseConfigViaSub(text, it.guid, false)
+                    if (count > 0) break@search
+                    failure = SubscriptionFailure(SubscriptionFailure.Kind.NO_SERVERS)
                 }
+                if (failure.kind == SubscriptionFailure.Kind.UNREACHABLE) break
             }
-            if (configText.isEmpty()) {
-                return SubscriptionUpdateResult(failureCount = 1)
-            }
-
-            val count = parseConfigViaSub(configText, it.guid, false)
             if (count > 0) {
                 it.subscription.lastUpdated = System.currentTimeMillis()
                 // A panel that is busy tells nothing or zeros; what it told before is then nearer to the truth.
@@ -575,8 +544,8 @@ object AngConfigManager {
                     successCount = 1
                 )
             } else {
-                // Got response but no valid configs parsed
-                return SubscriptionUpdateResult(failureCount = 1)
+                LogUtil.w(AppConfig.TAG, "Update subscription: ${failure.kind} ${failure.code}")
+                return SubscriptionUpdateResult(failureCount = 1, failure = failure)
             }
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to update config via subscription", e)
@@ -639,24 +608,32 @@ object AngConfigManager {
     }
 
     /**
-     * Imports a URL as a subscription.
+     * Imports a URL as a subscription. One that is already there is used again.
      *
      * @param url The URL.
-     * @return The number of subscriptions imported.
+     * @return The subscription's ID.
      */
-    private fun importUrlAsSubscription(url: String): Int {
-        val subscriptions = MmkvManager.decodeSubscriptions()
-        subscriptions.forEach {
-            if (it.subscription.url == url) {
-                return 0
+    private fun importUrlAsSubscription(url: String): String {
+        val bare = url.substringBefore('#')
+        // Many panels run on a plain http address, and the user chose this one.
+        val insecure = !Utils.isValidSubUrl(url)
+        MmkvManager.decodeSubscriptions().find { it.subscription.url.substringBefore('#') == bare }?.let {
+            if (insecure && !it.subscription.allowInsecureUrl) {
+                MmkvManager.encodeSubscription(it.guid, it.subscription.copy(allowInsecureUrl = true))
             }
+            return it.guid
         }
-        val uri = URI(Utils.fixIllegalUrl(url))
-        val subItem = SubscriptionItem()
-        subItem.remarks = uri.fragment.nullIfBlank() ?: AppConfig.DEFAULT_SUBSCRIPTION_NAME
-        subItem.url = url
-        MmkvManager.encodeSubscription("", subItem)
-        return 1
+        val name = Utils.decodeURIComponent(url.substringAfter('#', "")).nullIfBlank()
+        val guid = Utils.getUuid()
+        MmkvManager.encodeSubscription(
+            guid,
+            SubscriptionItem(
+                remarks = name ?: AppConfig.DEFAULT_SUBSCRIPTION_NAME,
+                url = url,
+                allowInsecureUrl = insecure,
+            )
+        )
+        return guid
     }
 
     /** Generates a description for the profile.

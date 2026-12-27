@@ -59,7 +59,7 @@ object CoreServiceManager {
     private const val STOP_WAIT_MS = 4_000L
     private const val RELOAD_ATTEMPTS = 3
     private const val RELOAD_RETRY_MS = 1_000L
-    private const val PROBE_TIMEOUT_MS = 6_000L
+    private const val PROBE_TIMEOUT_MS = 5_000L
 
     private val coreController: CoreController = CoreNativeManager.newCoreController(CoreCallback())
     private val mMsgReceive = ReceiveMessageHandler()
@@ -145,6 +145,7 @@ object CoreServiceManager {
             LogUtil.e(AppConfig.TAG, "StartCore-Manager: Service is null")
             return false
         }
+        LogBook.begin(service)
 
         try {
             doStartCoreLoop(service, vpnInterface)
@@ -367,6 +368,8 @@ object CoreServiceManager {
 
         override fun recover() {
             LogUtil.w(AppConfig.TAG, "StartCore-Manager: No answer through the tunnel, starting the core again")
+            // A mobile network may reach one address of the server and lose another.
+            CoreConfigManager.serverTurn++
             reloadCore()
         }
     }

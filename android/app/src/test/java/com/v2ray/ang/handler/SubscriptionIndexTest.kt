@@ -141,7 +141,7 @@ class SubscriptionIndexTest {
     private fun importLink(subscriptionId: String): Pair<Int, Int> =
         mockStatic(Log::class.java).use {
             mockStatic(TextUtils::class.java).use {
-                AngConfigManager.importBatchConfig(LINK, subscriptionId, append = false)
+                AngConfigManager.importBatchConfig(LINK, subscriptionId, append = false).let { it.configs to it.subscriptions }
             }
         }
 

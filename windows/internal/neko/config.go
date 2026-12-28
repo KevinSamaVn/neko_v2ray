@@ -123,7 +123,7 @@ func TunnelConfig(servers []Server, s Settings, tun bool) (string, error) {
 		dns = DefaultSettings().RemoteDNS
 	}
 	config := object{
-		"log":   object{"loglevel": "warning"},
+		"log":   object{"loglevel": "debug"},
 		"stats": object{},
 		"policy": object{
 			"levels": object{"0": object{"connIdle": idle, "bufferSize": buffer}},

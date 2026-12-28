@@ -8,10 +8,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.annotation.StringRes
 import androidx.core.graphics.scale
 import androidx.lifecycle.viewModelScope
 import com.v2ray.ang.R
+import com.v2ray.ang.dto.PortalBackup
 import com.v2ray.ang.dto.PortalOrder
+import com.v2ray.ang.handler.AccountBackup
 import com.v2ray.ang.handler.AppUpdate
 import com.v2ray.ang.handler.NekoAccount
 import com.v2ray.ang.handler.NekoCat
@@ -58,6 +61,43 @@ class AccountViewModel(application: Application) : BaseViewModel(application) {
 
     private val _avatarEdit = MutableStateFlow<AvatarEdit?>(null)
     val avatarEdit: StateFlow<AvatarEdit?> = _avatarEdit.asStateFlow()
+
+    private val _askRestore = MutableStateFlow<PortalBackup?>(null)
+    val askRestore: StateFlow<PortalBackup?> = _askRestore.asStateFlow()
+
+    private val _backupProblem = MutableStateFlow<String?>(null)
+    val backupProblem: StateFlow<String?> = _backupProblem.asStateFlow()
+
+    fun loadBackup() {
+        viewModelScope.launch { _backupProblem.value = AccountBackup.look()?.let(::text) }
+    }
+
+    fun askRestore(backup: PortalBackup?) {
+        _askRestore.value = backup
+    }
+
+    fun makeBackup() = backupWork(R.string.backup_made) { AccountBackup.make() }
+
+    fun deleteBackup(backup: PortalBackup) = backupWork(R.string.backup_deleted) { AccountBackup.delete(backup) }
+
+    /** [onDone] lets the screen take over the restored look. */
+    fun restoreBackup(backup: PortalBackup, onDone: () -> Unit) = backupWork(R.string.backup_restored) {
+        AccountBackup.restore(backup).also {
+            if (it != null) return@also
+            onDone()
+            // The plans may have changed since the backup.
+            NekoAccount.sync(all = true)
+        }
+    }
+
+    private fun backupWork(@StringRes done: Int, work: suspend () -> NekoAccount.Problem?) {
+        if (isLoading.value) return
+        launchLoading {
+            val problem = work()
+            _backupProblem.value = problem?.let(::text)
+            if (problem == null) toastSuccess(done) else SoundFx.play(SoundFx.Sound.Error)
+        }
+    }
 
     fun loadOrders(next: Boolean = false) {
         val known = if (next) _orders.value.orEmpty() else emptyList()
@@ -190,6 +230,9 @@ class AccountViewModel(application: Application) : BaseViewModel(application) {
                 is NekoAccount.Outcome.Done -> {
                     _needOtp.value = false
                     changed()
+                    // A backup from another phone is offered at once.
+                    AccountBackup.look()
+                    _askRestore.value = AccountBackup.list.value?.firstOrNull()?.takeUnless(AccountBackup::isOwn)
                     SoundFx.play(SoundFx.Sound.Success)
                     val problem = outcome.problem
                     when {
@@ -213,7 +256,7 @@ class AccountViewModel(application: Application) : BaseViewModel(application) {
         if (isLoading.value) return
         _orderProblem.value = null
         launchLoading {
-            when (val outcome = NekoAccount.sync()) {
+            when (val outcome = NekoAccount.sync(all = true)) {
                 is NekoAccount.Outcome.Done -> {
                     changed()
                     val problem = outcome.problem

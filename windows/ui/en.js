@@ -314,5 +314,4 @@ const EN = {
  "Avatar hiện ở góc tài khoản của bạn. Khi bạn lọt Top băng thông hoặc Top nạp tiền, mọi người xem BXH đều thấy avatar này.": "The avatar shows at your account. When you reach a top list, everyone who looks at it sees this avatar.",
  "⚠ Hệ thống AI Neko tự động quét ảnh và sẽ khoá tài khoản vĩnh viễn nếu bạn sử dụng ảnh 18+ hoặc ảnh có nội dung đồi trụy.": "⚠ Neko's AI checks pictures and locks the account for good if you use an 18+ or indecent picture.",
  "GHI CÔNG": "CREDITS",
- "Chia sẻ hotspot (shizzi)": "Hotspot sharing (shizzi)"
 };

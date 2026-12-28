@@ -18,6 +18,8 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.dto.entities.SubscriptionUsageInfo
+import com.v2ray.ang.enums.NotificationChannelType
+import com.v2ray.ang.helper.NotificationHelper
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
@@ -53,8 +55,8 @@ object NekoAccount {
     /** The cat of [seed], or the picture in [file], which came from [link]. [cat] is the one the account began with. */
     data class Avatar(val seed: String, val file: File? = null, val link: String? = null, val cat: String = seed)
 
-    /** Either a text of the portal or one of the app. */
-    data class Problem(val text: String? = null, @StringRes val res: Int = 0)
+    /** Either a text of the portal or one of the app. [isLost] when asking again may help. */
+    data class Problem(val text: String? = null, @StringRes val res: Int = 0, val isLost: Boolean = false)
 
     sealed interface Outcome {
         /** [problem] is set when the plans could not all be fetched; the next sync tries again. */
@@ -73,6 +75,8 @@ object NekoAccount {
     private const val IMAGE = "image"
     private const val LINK = "link"
     private const val CAT = "cat"
+    private const val BACKUPS = "backups"
+    private const val TOLD = "told"
     private const val UNUSABLE = "unusable"
     private const val SYNC_EVERY = 10 * 60_000L
     private const val RETRY_AFTER = 60_000L
@@ -155,7 +159,51 @@ object NekoAccount {
         }
     }
 
-    suspend fun sync(): Outcome = working { syncNow() }
+    /** [all] fetches the servers of every plan anew; otherwise only of those with another link. */
+    suspend fun sync(all: Boolean = false): Outcome = working { syncNow(all) }
+
+    /** The backups of the account that this install made or restored, by their time on the portal. */
+    var backups: Set<Long>
+        get() = prefs.getStringSet(BACKUPS, null).orEmpty().mapNotNullTo(HashSet()) { it.toLongOrNull() }
+        set(value) = prefs.edit(commit = true) { putStringSet(BACKUPS, value.mapTo(HashSet()) { it.toString() }) }
+
+    /** The plans whose servers have changed since they were fetched. */
+    private val _newServers = MutableStateFlow<List<String>>(emptyList())
+    val newServers: StateFlow<List<String>> = _newServers.asStateFlow()
+
+    /** Until the next look, which comes with the next sync. */
+    fun laterNewServers() {
+        _newServers.value = emptyList()
+    }
+
+    /** What has to be done from time to time, whether the app is open or not. */
+    suspend fun lookAfter() {
+        if (_state.value?.ended != false) return
+        if (sync() is Outcome.Done) lookForNewServers()
+        AccountBackup.makeIfDue()
+    }
+
+    /** The servers in use stay until the user agrees, so this only asks. */
+    private suspend fun lookForNewServers() = withContext(Dispatchers.IO) {
+        val changed = mutableListOf<Pair<String, String>>()
+        MmkvManager.decodeSubscriptions().filter { it.subscription.accountPlan != null && it.subscription.lastUpdated > 0 }.forEach { known ->
+            val mark = AngConfigManager.updateConfigViaSub(known, onlyMark = true).mark ?: return@forEach
+            // Someone may have updated it meanwhile.
+            val now = MmkvManager.decodeSubscription(known.guid) ?: return@forEach
+            when (now.serversMark) {
+                null -> MmkvManager.encodeSubscription(known.guid, now.copy(serversMark = mark))
+                mark -> Unit
+                else -> changed += now.remarks to mark
+            }
+        }
+        _newServers.value = changed.map { it.first }
+        val told = changed.joinToString { it.second }
+        if (changed.isEmpty() || prefs.getString(TOLD, null) == told) return@withContext
+        prefs.edit(commit = true) { putString(TOLD, told) }
+        val context = AppLocaleManager.localizedContext(AngApplication.application)
+        val names = changed.joinToString { it.first }
+        NotificationHelper.notify(NotificationChannelType.NEW_SERVERS, context, context.getString(R.string.new_servers_title), context.getString(R.string.new_servers_text, names))
+    }
 
     /** The answer of the portal to one more question, or why there is none. */
     suspend fun ask(path: String, body: Map<String, String>? = null): Pair<PortalAnswer?, Problem?> = withContext(Dispatchers.IO) {
@@ -181,7 +229,8 @@ object NekoAccount {
     fun syncIfOld() {
         if (_state.value?.ended != false || SystemClock.elapsedRealtime() < nextSync) return
         nextSync = SystemClock.elapsedRealtime() + RETRY_AFTER
-        scope.launch { sync() }
+        AccountTask.schedule(AngApplication.application)
+        scope.launch { lookAfter() }
     }
 
     /** Works without the portal, except for ending the sessions of the other devices. */
@@ -198,6 +247,9 @@ object NekoAccount {
             prefs.edit(commit = true) { clear() }
             forgetPictures()
             _state.value = null
+            _newServers.value = emptyList()
+            AccountBackup.forget()
+            AccountTask.cancel(AngApplication.application)
             done
         }
         return (outcome as? Outcome.Failed)?.problem
@@ -214,12 +266,12 @@ object NekoAccount {
         }
     }
 
-    private fun syncNow(): Outcome {
+    private fun syncNow(all: Boolean): Outcome {
         nextSync = SystemClock.elapsedRealtime() + RETRY_AFTER
         val token = prefs.getString(TOKEN, null)?.let(TokenVault::open) ?: return signedOut()
         val reply = NekoPortal.ask("sync", token)
         return when (reply.kind) {
-            NekoPortal.Kind.Ok -> follow(reply.answer)
+            NekoPortal.Kind.Ok -> follow(reply.answer, all)
             NekoPortal.Kind.SignedOut -> signedOut()
             else -> problemOf(reply).let { problem ->
                 _state.update { it?.copy(problem = problem) }
@@ -235,11 +287,13 @@ object NekoAccount {
     }
 
     private fun problemOf(reply: NekoPortal.Reply) = reply.answer.error?.ifBlank { null }?.let { Problem(text = it) }
-        ?: Problem(res = R.string.account_unreachable)
+        // Told apart from no answer at all: the phone's network is fine then.
+        ?: if (reply.code >= 400) Problem(text = AppLocaleManager.localizedContext(AngApplication.application).getString(R.string.account_web_error, reply.code), isLost = reply.code >= 500)
+        else Problem(res = R.string.account_unreachable, isLost = true)
 
     /** Nothing is taken away when the portal could not tell the plans. */
-    private fun follow(answer: PortalAnswer): Outcome {
-        val done = answer.plans?.let(::follow) ?: Outcome.Done(0, 0, 0, Problem(res = R.string.account_busy))
+    private fun follow(answer: PortalAnswer, all: Boolean = false): Outcome {
+        val done = answer.plans?.let { follow(it, all) } ?: Outcome.Done(0, 0, 0, Problem(res = R.string.account_busy))
         if (answer.plans != null) prefs.edit(commit = true) { putString(UNUSABLE, JsonUtil.toJson(answer.ended.orEmpty())) }
         followAvatar(answer.user?.avatar)
         if (done.problem == null) {
@@ -250,12 +304,13 @@ object NekoAccount {
         return done
     }
 
-    private fun follow(plans: List<PortalPlan>): Outcome.Done {
+    private fun follow(plans: List<PortalPlan>, all: Boolean = false): Outcome.Done {
         val used = inUse()
         val before = MmkvManager.decodeSubscriptions()
         val changes = match(before, plans)
         changes.save.forEach { MmkvManager.encodeSubscription(it.guid, it.subscription) }
-        val missing = changes.fetch.filter { AngConfigManager.updateConfigViaSub(it).failureCount > 0 }
+        val fetch = if (!all) changes.fetch else MmkvManager.decodeSubscriptions().filter { it.subscription.accountPlan != null && it.guid !in changes.remove }
+        val missing = fetch.filter { AngConfigManager.updateConfigViaSub(it).failureCount > 0 }
         // What replaces a subscription has to be there before it goes. Until then the next sync tries again.
         val remove = if (missing.isEmpty()) changes.remove else changes.remove.filter { guid ->
             val old = before.first { it.guid == guid }.subscription.accountPlan
@@ -263,7 +318,8 @@ object NekoAccount {
         }
         keepSelection(remove)
         remove.forEach(SettingsManager::removeSubscriptionWithDefault)
-        if (remove.isNotEmpty() || changes.save.isNotEmpty()) {
+        if (all && missing.isEmpty()) _newServers.value = emptyList()
+        if (remove.isNotEmpty() || changes.save.isNotEmpty() || fetch.isNotEmpty()) {
             openPlanIfEmpty()
             _revision.update { it + 1 }
         }

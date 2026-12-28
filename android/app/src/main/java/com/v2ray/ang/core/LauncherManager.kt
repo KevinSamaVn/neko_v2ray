@@ -93,6 +93,11 @@ object LauncherManager {
             error(context.getString(R.string.toast_config_file_invalid))
         }
 
+        if (CoreConfigManager.needsTerms(context, guid)) {
+            LogUtil.w(AppConfig.TAG, "LauncherManager: The terms were not accepted")
+            error(context.getString(R.string.terms_needed))
+        }
+
         SettingsManager.refreshRuntimeSocksPort()
 
         if (config.insecure == true && config.pinnedCA256.isNullOrEmpty()) {

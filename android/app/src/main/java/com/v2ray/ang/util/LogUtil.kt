@@ -7,14 +7,13 @@ import java.util.Locale
 
 object LogUtil {
 
-    private const val DEFAULT_LEVEL = "warning"
     private const val CACHE_UNSET = Int.MIN_VALUE
 
     @Volatile
     private var cachedMinPriority: Int = CACHE_UNSET
 
     private fun parsePriority(level: String?): Int {
-        return when ((level ?: DEFAULT_LEVEL).lowercase(Locale.US)) {
+        return when ((level ?: AppConfig.DEFAULT_LOGLEVEL).lowercase(Locale.US)) {
             "verbose" -> Log.VERBOSE
             "debug" -> Log.DEBUG
             "info" -> Log.INFO
@@ -27,7 +26,7 @@ object LogUtil {
 
     @Suppress("unused")
     fun refreshLogLevel() {
-        cachedMinPriority = parsePriority(MmkvManager.decodeSettingsString(AppConfig.PREF_LOGLEVEL, DEFAULT_LEVEL))
+        cachedMinPriority = parsePriority(MmkvManager.decodeSettingsString(AppConfig.PREF_LOGLEVEL, AppConfig.DEFAULT_LOGLEVEL))
     }
 
     private fun minPriority(): Int {
@@ -41,7 +40,7 @@ object LogUtil {
             if (current != CACHE_UNSET) {
                 current
             } else {
-                parsePriority(MmkvManager.decodeSettingsString(AppConfig.PREF_LOGLEVEL, DEFAULT_LEVEL)).also {
+                parsePriority(MmkvManager.decodeSettingsString(AppConfig.PREF_LOGLEVEL, AppConfig.DEFAULT_LOGLEVEL)).also {
                     cachedMinPriority = it
                 }
             }

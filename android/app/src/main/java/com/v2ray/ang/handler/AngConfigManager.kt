@@ -34,6 +34,7 @@ import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.QRCodeDecoder
 import com.v2ray.ang.util.SubLinks
 import com.v2ray.ang.util.Utils
+import java.net.URI
 import okhttp3.Headers
 
 object AngConfigManager {
@@ -456,9 +457,10 @@ object AngConfigManager {
      * Updates the configuration via a subscription.
      *
      * @param it The subscription item.
+     * @param onlyMark Changes nothing and tells only the mark of what the link gives now.
      * @return Subscription update result.
      */
-    fun updateConfigViaSub(it: SubscriptionCache): SubscriptionUpdateResult {
+    fun updateConfigViaSub(it: SubscriptionCache, onlyMark: Boolean = false): SubscriptionUpdateResult {
         try {
             // Check if disabled
             if (!it.subscription.enabled) {
@@ -482,7 +484,8 @@ object AngConfigManager {
                     return SubscriptionUpdateResult(failureCount = 1)
                 }
             }
-            LogUtil.i(AppConfig.TAG, url)
+            // The path is the key to the plan.
+            LogUtil.i(AppConfig.TAG, "Update subscription: ${it.subscription.remarks} from ${runCatching { URI(url).host }.getOrNull()}")
             val userAgent = it.subscription.userAgent
             val requestHeaders = it.subscription.requestHeaders
             val proxyUsername = SettingsManager.getSocksUsername()
@@ -501,6 +504,7 @@ object AngConfigManager {
 
             var count = 0
             var failure = SubscriptionFailure(SubscriptionFailure.Kind.UNREACHABLE)
+            var mark: String? = null
             // Some panels refuse a name they don't know or answer it in another app's format.
             val agents = if (userAgent.isNullOrBlank()) AppConfig.SUBSCRIPTION_USER_AGENTS else listOf(userAgent)
             search@ for (agent in agents) {
@@ -527,7 +531,9 @@ object AngConfigManager {
                         LogUtil.i(AppConfig.TAG, "Update subscription: no answer", e)
                         continue
                     }
+                    if (onlyMark) return SubscriptionUpdateResult(successCount = 1, mark = SubscriptionMark.of(text))
                     count = parseConfigViaSub(text, it.guid, false)
+                    mark = SubscriptionMark.of(text)
                     if (count > 0) break@search
                     failure = SubscriptionFailure(SubscriptionFailure.Kind.NO_SERVERS)
                 }
@@ -535,6 +541,7 @@ object AngConfigManager {
             }
             if (count > 0) {
                 it.subscription.lastUpdated = System.currentTimeMillis()
+                it.subscription.serversMark = mark
                 // A panel that is busy tells nothing or zeros; what it told before is then nearer to the truth.
                 if (usageInfo?.isTold == true || it.subscription.usageInfo?.isTold != true) it.subscription.usageInfo = usageInfo
                 MmkvManager.encodeSubscription(it.guid, it.subscription)

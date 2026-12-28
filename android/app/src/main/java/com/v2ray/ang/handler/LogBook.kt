@@ -70,6 +70,9 @@ object LogBook {
     private val THROWN = Regex("""^(?:[A-Za-z_]\w*\.)+[\w$]+(?:: .*)?$""")
     private val CHANGING = Regex("""\[?[0-9a-fA-F]{0,4}(?::[0-9a-fA-F]{0,4}){3,}]?|\b[\w-]+(?:\.[\w-]+)+\b|0x[0-9a-fA-F]+|\d+""")
 
+    /** Whoever has the UUID or the link has the plan, and people send their log to others. */
+    private val SECRET = Regex("""\b([0-9a-fA-F]{8})-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b|(/sub/)[\w-]{8,}""")
+
     @Volatile
     private var collectedAt = 0L
 
@@ -161,7 +164,8 @@ object LogBook {
     /** Puts the lines of one message together. Lines before the first header are left out. */
     fun parse(lines: List<String>): List<LogMessage> {
         val messages = ArrayList<LogMessage>()
-        for (line in lines) {
+        for (whole in lines) {
+            val line = SECRET.replace(whole, "$1$2…")
             val match = HEADER.find(line) ?: continue
             val (time, level, tag, body) = match.destructured
             val before = messages.lastOrNull()

@@ -20,7 +20,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -30,12 +31,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.extension.toSpeedString
 import com.v2ray.ang.handler.SoundFx
 import com.v2ray.ang.ui.mobile.compose.DelayTag
-import com.v2ray.ang.ui.mobile.compose.NightInk
+import com.v2ray.ang.ui.mobile.compose.LocalPictureLayer
+import com.v2ray.ang.ui.mobile.compose.canBlur
+import com.v2ray.ang.ui.mobile.compose.frosted
 import com.v2ray.ang.util.Speed
 import com.v2ray.ang.ui.mobile.compose.bouncy
 import com.v2ray.ang.ui.mobile.compose.sparks
 import com.v2ray.ang.ui.mobile.compose.spriteFrame
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -85,6 +89,8 @@ fun MainBottomBar(
     delayMillis: Long?,
     onAction: (MainAction) -> Unit,
     onOpenLog: () -> Unit,
+    /** What the panel lies on. It looks through, like frosted glass. */
+    behind: GraphicsLayer,
     modifier: Modifier = Modifier
 ) {
     val pixel = LocalPixelColors.current
@@ -93,7 +99,9 @@ fun MainBottomBar(
             .widthIn(max = BAR_MAX_WIDTH)
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
+            .frosted(LocalPictureLayer.current, behind),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = if (canBlur) 0.5f else 0.86f),
         solid = true,
         contentPadding = PaddingValues(10.dp)
     ) {
@@ -143,13 +151,14 @@ fun MainBottomBar(
                 Row(
                     Modifier
                         .tourSpot(TourSpot.Speed)
-                        .background(NightInk)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Meter(R.drawable.ic_stopwatch_24dp, R.string.main_time, connectedTime(connectedAt), pixel.gold, Modifier.weight(1f))
-                    Meter(R.drawable.ic_speed_down_24dp, R.string.main_download, speed.down.toSpeedString(), pixel.mint, Modifier.weight(1f))
-                    Meter(R.drawable.ic_speed_up_24dp, R.string.main_upload, speed.up.toSpeedString(), pixel.sky, Modifier.weight(1f))
+                    Meter(R.drawable.ic_stopwatch_24dp, R.string.main_time, connectedTime(connectedAt), Modifier.weight(1f))
+                    Meter(R.drawable.ic_speed_down_24dp, R.string.main_download, speed.down.toSpeedString(), Modifier.weight(1f))
+                    Meter(R.drawable.ic_speed_up_24dp, R.string.main_upload, speed.up.toSpeedString(), Modifier.weight(1f))
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -222,12 +231,13 @@ private fun connectedTime(since: Long): String {
 
 /** One value of the running connection with its name above. */
 @Composable
-private fun Meter(@DrawableRes icon: Int, @StringRes label: Int, value: String, color: Color, modifier: Modifier) {
+private fun Meter(@DrawableRes icon: Int, @StringRes label: Int, value: String, modifier: Modifier) {
+    val color = MaterialTheme.colorScheme.onPrimaryContainer
     val name = stringResource(label)
     Column(modifier.clearAndSetSemantics { contentDescription = "$name $value" }) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
-            Text(name, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, style = MaterialTheme.typography.labelSmall, color = color.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(value, style = MaterialTheme.typography.titleSmall, color = color, maxLines = 1)
     }

@@ -1,5 +1,6 @@
 package com.v2ray.ang.handler
 
+import java.io.File
 import android.content.Context
 import android.util.Log
 import androidx.compose.runtime.Composable
@@ -1004,6 +1005,21 @@ object MmkvManager {
      */
     fun encodeWebDavConfig(config: WebDavConfig): Boolean {
         return mainStorage.encode(KEY_WEBDAV_CONFIG, JsonUtil.toJson(config))
+    }
+
+    /**
+     * Takes the WebDAV address and password out of a backup in [folder]. The file is written anew, since MMKV
+     * leaves what it removed in the file. All values of this storage are strings.
+     */
+    fun dropWebDavConfig(folder: File) {
+        val old = MMKV.mmkvWithID(ID_MAIN, MMKV.SINGLE_PROCESS_MODE, null, folder.absolutePath)
+        val rest = old.allKeys().orEmpty().filter { it != KEY_WEBDAV_CONFIG }.associateWith { old.decodeString(it) }
+        old.close()
+        File(folder, ID_MAIN).delete()
+        File(folder, "$ID_MAIN.crc").delete()
+        val new = MMKV.mmkvWithID(ID_MAIN, MMKV.SINGLE_PROCESS_MODE, null, folder.absolutePath)
+        rest.forEach { (key, value) -> new.encode(key, value) }
+        new.close()
     }
 
     /**

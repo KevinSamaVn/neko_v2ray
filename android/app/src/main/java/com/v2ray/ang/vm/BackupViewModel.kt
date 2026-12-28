@@ -3,15 +3,13 @@ package com.v2ray.ang.vm
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
-import com.tencent.mmkv.MMKV
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.WebDavConfig
+import com.v2ray.ang.handler.BackupArchive
 import com.v2ray.ang.handler.MmkvManager
-import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.handler.WebDavManager
 import com.v2ray.ang.util.LogUtil
-import com.v2ray.ang.util.ZipUtil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -132,7 +130,7 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
                         }
                     } ?: throw IOException("Unable to open input stream for Uri: $uri")
 
-                    val success = performRestore(cacheDir, tempFile)
+                    val success = performRestore(tempFile)
                     if (success) {
                         toastSuccess(R.string.toast_success)
                         _viewModelEvent.send(BackupViewModelEvent.RestoreSuccess)
@@ -185,7 +183,7 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
             try {
                 WebDavManager.init(config)
                 val ok = WebDavManager.downloadFile(AppConfig.WEBDAV_BACKUP_FILE_NAME, target)
-                if (ok && performRestore(cacheDir, target)) {
+                if (ok && performRestore(target)) {
                     toastSuccess(R.string.toast_success)
                     _viewModelEvent.send(BackupViewModelEvent.RestoreSuccess)
                 } else {
@@ -212,42 +210,18 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
     }
 
     private fun backupConfigurationToCache(cacheDir: File, appName: String, forShare: Boolean = false): File? {
-        val snapshot = File(cacheDir, "backup_${System.nanoTime()}")
-        try {
-            if (MMKV.backupAllToDirectory(snapshot.absolutePath) > 0) {
-                val archive = if (forShare) {
-                    File(cacheDir, generateBackupFileName(appName))
-                } else {
-                    File.createTempFile(appName, ".zip", cacheDir)
-                }
-                if (ZipUtil.zipFromFolder(snapshot.absolutePath, archive.absolutePath)) return archive
-                archive.delete()
-            }
-            toastError(R.string.toast_failure)
-            return null
-        } finally {
-            snapshot.deleteRecursively()
+        val archive = if (forShare) {
+            File(cacheDir, generateBackupFileName(appName))
+        } else {
+            File.createTempFile(appName, ".zip", cacheDir)
         }
+        if (BackupArchive.write(cacheDir, archive)) return archive
+        archive.delete()
+        toastError(R.string.toast_failure)
+        return null
     }
 
-    private suspend fun performRestore(cacheDir: File, zipFile: File): Boolean =
-        withContext(Dispatchers.IO) {
-            val backupDir = File(cacheDir, "restore_${System.nanoTime()}")
-            try {
-                if (!ZipUtil.unzipToFolder(zipFile, backupDir.absolutePath)) {
-                    return@withContext false
-                }
-
-                if (MMKV.restoreAllFromDirectory(backupDir.absolutePath) <= 0) {
-                    return@withContext false
-                }
-
-                _webDavConfig.value = MmkvManager.decodeWebDavConfig()
-                SettingsChangeManager.makeSetupGroupTab()
-                SettingsChangeManager.makeRestartService()
-                true
-            } finally {
-                backupDir.deleteRecursively()
-            }
-        }
+    private suspend fun performRestore(zipFile: File): Boolean = withContext(Dispatchers.IO) {
+        BackupArchive.restore(app, zipFile).also { if (it) _webDavConfig.value = MmkvManager.decodeWebDavConfig() }
+    }
 }

@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
+import com.v2ray.ang.ui.mobile.setup.TermsActivity
 import com.v2ray.ang.ui.TranslatorsActivity
 import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
@@ -59,7 +60,7 @@ val Credits = listOf(
     "Opus" to R.string.app_name,
     "carlelieser" to R.string.credits_shizzi,
     "2dust" to R.string.credits_v2rayng,
-    "40hara" to null,
+    "40hara" to R.string.credits_artist,
 )
 
 class AboutActivity : BaseComponentActivity() {
@@ -136,6 +137,11 @@ fun AboutScreen(
                     onClick = { viewModel.openSourceCodeUrl(context) }
                 )
                 SettingsMenuItem(
+                    icon = painterResource(R.drawable.ic_privacy_24dp),
+                    title = stringResource(R.string.terms_title),
+                    onClick = { context.startActivity(Intent(context, TermsActivity::class.java)) }
+                )
+                SettingsMenuItem(
                     icon = painterResource(R.drawable.license_24px),
                     title = stringResource(R.string.title_oss_license),
                     onClick = { showOssDialog = true }
@@ -162,7 +168,7 @@ fun AboutScreen(
                     Credits.forEach { (name, part) ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("★ $name", Modifier.alignByBaseline(), style = MaterialTheme.typography.bodyLarge)
-                            if (part != null) Text(
+                            Text(
                                 stringResource(part), Modifier.alignByBaseline(),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

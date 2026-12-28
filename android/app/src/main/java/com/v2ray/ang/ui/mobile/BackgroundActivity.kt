@@ -42,7 +42,7 @@ import com.v2ray.ang.R
 import com.v2ray.ang.extension.toastError
 import com.v2ray.ang.extension.toastSuccess
 import com.v2ray.ang.handler.AppBackground
-import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
+import com.v2ray.ang.ui.mobile.base.HelperBaseComponentActivity
 import com.v2ray.ang.ui.mobile.compose.AppBackgroundImage
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.ui.mobile.compose.LocalPixelColors
@@ -54,17 +54,24 @@ import com.v2ray.ang.ui.mobile.compose.pixelBorder
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** Chooses the picture behind the screens: from the gallery or from a link. */
-class BackgroundActivity : BaseComponentActivity() {
+/** A screen that can put a picture behind all screens. */
+abstract class PictureActivity : HelperBaseComponentActivity() {
 
-    private var loading by mutableStateOf(false)
+    protected var loading by mutableStateOf(false)
+        private set
 
     // The system's photo picker needs no permission to read the gallery.
     private val picker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) install { AppBackground.setFromGallery(this, uri) }
     }
 
-    private fun install(work: suspend () -> AppBackground.Result) {
+    protected fun pickPicture() = picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+
+    protected fun clearPicture() {
+        lifecycleScope.launch { AppBackground.clear(this@PictureActivity) }
+    }
+
+    protected fun install(work: suspend () -> AppBackground.Result) {
         if (loading) return
         loading = true
         lifecycleScope.launch {
@@ -82,15 +89,19 @@ class BackgroundActivity : BaseComponentActivity() {
             }
         }
     }
+}
+
+/** Chooses the picture behind the screens: from the gallery or from a link. */
+class BackgroundActivity : PictureActivity() {
 
     @Composable
     override fun ScreenContent() {
         BackgroundScreen(
             isLoading = loading,
             onBackClick = ::finish,
-            onGallery = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            onGallery = ::pickPicture,
             onLink = { link -> install { AppBackground.setFromLink(this, link) } },
-            onClear = { lifecycleScope.launch { AppBackground.clear(this@BackgroundActivity) } }
+            onClear = ::clearPicture
         )
     }
 }

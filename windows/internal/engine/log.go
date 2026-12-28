@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	logLines   = 500
+	logLines   = 2000
 	errorLines = 400
 	errorFile  = 256 << 10
 )
@@ -24,6 +24,9 @@ var notice = regexp.MustCompile(`(?i)is deprecated|going to be removed|will be r
 
 // cut is the end of a single connection. Sites and programs do that all the time, and the core warns of each.
 var cut = regexp.MustCompile(`(?i)connection reset|forcibly closed|broken pipe|unexpected EOF|EOF$|closed pipe|use of closed|connection abort`)
+
+// secret is the key to a plan. People send their log to others.
+var secret = regexp.MustCompile(`(?i)\b([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b|(/sub/)[\w-]{8,}`)
 
 // logBuffer holds the newest lines. Errors are kept apart and in a file, so that many usual lines do not
 // push them out and they can still be explained after a restart.
@@ -45,7 +48,7 @@ func (b *logBuffer) add(text string) { b.put(text, true) }
 func (b *logBuffer) put(text string, isError bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	text = time.Now().Format("2006-01-02 15:04:05 ") + strings.ReplaceAll(text, "\n", " ")
+	text = time.Now().Format("2006-01-02 15:04:05 ") + secret.ReplaceAllString(strings.ReplaceAll(text, "\n", " "), "$1$2…")
 	if !isError {
 		b.lines = keep(append(b.lines, text), logLines)
 		return

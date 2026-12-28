@@ -76,6 +76,7 @@ import sh.calvin.reorderable.ReorderableCollectionItemScope
 fun AppTopBar(
     title: String,
     onBackClick: () -> Unit,
+    subtitle: String? = null,
     isLoading: Boolean = false,
     isSearchActive: Boolean = false,
     searchQuery: String = "",
@@ -107,13 +108,20 @@ fun AppTopBar(
                             placeholder = searchPlaceholder
                         )
                     } else {
-                        Text(
-                            text = title,
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Column(Modifier.fillMaxWidth()) {
+                            Text(
+                                text = title,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (subtitle != null) Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             },

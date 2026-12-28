@@ -17,7 +17,7 @@ object NekoPortal {
     enum class Kind { Ok, NeedOtp, SignedOut, Refused, Unreachable }
 
     /** [answer] carries the reason of the portal when it refused. */
-    class Reply(val kind: Kind, val answer: PortalAnswer = PortalAnswer())
+    class Reply(val kind: Kind, val answer: PortalAnswer = PortalAnswer(), val code: Int = 0)
 
     /** Goes through the running VPN first, since a phone may reach the portal only that way. */
     fun ask(path: String, token: String? = null, body: Map<String, String>? = null): Reply =
@@ -56,13 +56,13 @@ object NekoPortal {
         // A maintenance page or a page of the mobile network is no answer of the portal.
         val answer = text.trimStart().takeIf { it.startsWith("{") }
             ?.let { runCatching { JsonUtil.fromJson(it, PortalAnswer::class.java) }.getOrNull() }
-            ?: return Reply(Kind.Unreachable)
+            ?: return Reply(Kind.Unreachable, code = code)
         return when {
             code == 200 -> Reply(Kind.Ok, answer)
             answer.need_otp -> Reply(Kind.NeedOtp, answer)
             answer.login -> Reply(Kind.SignedOut, answer)
             !answer.error.isNullOrBlank() -> Reply(Kind.Refused, answer)
-            else -> Reply(Kind.Unreachable)
+            else -> Reply(Kind.Unreachable, code = code)
         }
     }
 }

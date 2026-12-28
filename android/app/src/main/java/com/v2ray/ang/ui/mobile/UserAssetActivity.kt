@@ -104,7 +104,13 @@ class UserAssetActivity : HelperBaseComponentActivity() {
         val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
         val geoFilesSource by viewModel.geoFilesSource.collectAsStateWithLifecycle()
         val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+        var checks by rememberSaveable { mutableStateOf(false) }
+        if (checks) ResourceDialog {
+            checks = false
+            viewModel.reload(extDir)
+        }
         UserAssetScreen(
+            onCheck = { checks = true },
             uiState = uiState,
             isLoading = isLoading,
             geoFilesSource = geoFilesSource,
@@ -200,6 +206,7 @@ class UserAssetActivity : HelperBaseComponentActivity() {
 
 @Composable
 internal fun UserAssetScreen(
+    onCheck: () -> Unit,
     uiState: UserAssetUiState,
     isLoading: Boolean,
     geoFilesSource: String,
@@ -225,6 +232,9 @@ internal fun UserAssetScreen(
                 onBackClick = onBackClick,
                 isLoading = isLoading,
                 actions = {
+                    IconButton(onClick = onCheck) {
+                        Icon(painterResource(R.drawable.ic_fab_check), contentDescription = stringResource(R.string.resources_check), Modifier.size(24.dp))
+                    }
                     Box(modifier = Modifier.wrapContentSize(Alignment.TopEnd)) {
                         IconButton(onClick = { showAddMenu = true }) {
                             Icon(painterResource(R.drawable.ic_add_24dp), contentDescription = stringResource(R.string.acc_add_asset))

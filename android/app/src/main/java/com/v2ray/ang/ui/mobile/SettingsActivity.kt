@@ -5,6 +5,7 @@ import com.v2ray.ang.handler.SoundFx
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
+import com.v2ray.ang.ui.mobile.setup.SetupActivity
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.viewModels
@@ -36,6 +37,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.AppConfig.VPN
 import com.v2ray.ang.R
+import com.v2ray.ang.core.SpoofSni
 import com.v2ray.ang.receiver.AutoConnectReceiver
 import com.v2ray.ang.enums.Language
 import com.v2ray.ang.handler.AppLocaleManager
@@ -176,7 +178,7 @@ fun SettingsScreen(
     var dnsServeStale by rememberMmkvBool(AppConfig.PREF_DNS_SERVE_STALE, false)
     var validateRegion by rememberMmkvBool(AppConfig.PREF_DNS_VALIDATE_REGION, true)
     var dnsHosts by rememberMmkvString(AppConfig.PREF_DNS_HOSTS, "")
-    var coreLogLevel by rememberMmkvString(AppConfig.PREF_LOGLEVEL, "warning")
+    var coreLogLevel by rememberMmkvString(AppConfig.PREF_LOGLEVEL, AppConfig.DEFAULT_LOGLEVEL)
     var outboundResolveMethod by rememberMmkvString(AppConfig.PREF_OUTBOUND_DOMAIN_RESOLVE_METHOD, AppConfig.DEFAULT_OUTBOUND_DOMAIN_RESOLVE_METHOD)
 
     var isBooted by rememberMmkvBool(AppConfig.PREF_IS_BOOTED, false)
@@ -295,6 +297,12 @@ fun SettingsScreen(
                 onExpandedChange = { uiSettingsExpanded = it }
             )
             PreferenceGroup(uiSettingsExpanded) {
+                SettingsMenuItem(
+                    icon = painterResource(R.drawable.ic_edit_24dp),
+                    title = stringResource(R.string.setup_title),
+                    subtitle = stringResource(R.string.setup_summary),
+                    onClick = { context.startActivity(Intent(context, SetupActivity::class.java)) }
+                )
                 SettingsMenuItem(
                     icon = painterResource(R.drawable.ic_image_24dp),
                     title = stringResource(R.string.background_title),
@@ -651,6 +659,13 @@ fun SettingsScreen(
                     summary = stringResource(R.string.summary_pref_auto_spoof_sni),
                     checked = autoSpoofSni,
                     onCheckedChange = { autoSpoofSni = it }
+                )
+                SettingsMenuItem(
+                    title = stringResource(R.string.spoof_kernel_title),
+                    subtitle = SpoofSni.kernel.let { (version, isOld) ->
+                        stringResource(if (isOld) R.string.spoof_kernel_old else R.string.spoof_kernel_new, version)
+                    },
+                    onClick = {}
                 )
                 SettingsListItem(
                     title = stringResource(R.string.title_pref_fragment_packets),

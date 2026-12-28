@@ -23,10 +23,14 @@ android {
         applicationId = "org.nekovpn.v2ray"
         minSdk = 24
         targetSdk = 37
-        versionCode = 9
-        versionName = "1.0.9"
+        versionCode = 10
+        versionName = "1.0.10"
         // Another address is only for tests: ./gradlew -PportalUrl=http://10.0.2.2:8433
         buildConfigField("String", "PORTAL_URL", "\"${providers.gradleProperty("portalUrl").getOrElse("https://you.nekovpn.org")}\"")
+
+        // The data files the app is built with, for a phone that lost them.
+        val pinned = rootDir.resolve("../core/versions.env").readLines().filter { it.startsWith("GEO") }.associate { it.substringBefore('=') to it.substringAfter('=') }
+        for ((name, value) in pinned) buildConfigField("String", name, "\"$value\"")
 
         val abiFilterList = providers.gradleProperty("ABI_FILTERS").orNull?.split(';')
         splits {

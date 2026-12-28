@@ -30,7 +30,6 @@ import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import java.io.File
-import java.io.FileOutputStream
 import kotlin.random.Random
 
 object SettingsManager {
@@ -93,6 +92,13 @@ object SettingsManager {
     fun resetRoutingRulesetsFromPresets(context: Context, type: RoutingType): List<RulesetItem>? {
         val rulesetList = getPresetRoutingRulesets(context, type) ?: return null
         return resetRoutingRulesetsCommon(rulesetList)
+    }
+
+    /** Offers the routing rules made for a country, all switched off like at the first start. Locked rules stay. */
+    fun setCountry(context: Context, type: RoutingType) {
+        if (type.name == MmkvManager.decodeSettingsString(AppConfig.PREF_COUNTRY, RoutingType.VIETNAM.name)) return
+        MmkvManager.encodeSettings(AppConfig.PREF_COUNTRY, type.name)
+        getPresetRoutingRulesets(context, type)?.onEach { it.enabled = false }?.let(::resetRoutingRulesetsCommon)
     }
 
     /**
@@ -326,16 +332,9 @@ object SettingsManager {
             val geo = arrayOf(AppConfig.GEOSITE_DAT, AppConfig.GEOIP_DAT, AppConfig.GEOIP_ONLY_CN_PRIVATE_DAT)
             assets.list("")
                 ?.filter { geo.contains(it) }
-                ?.filter { !File(extFolder, it).exists() }
-                ?.forEach {
-                    val target = File(extFolder, it)
-                    assets.open(it).use { input ->
-                        FileOutputStream(target).use { output ->
-                            input.copyTo(output)
-                        }
-                    }
-                    LogUtil.i(AppConfig.TAG, "Copied from apk assets folder to ${target.absolutePath}")
-                }
+                // Also one that was cut off, when the app was closed or the phone was full while it was copied.
+                ?.filter { !AppResources.isWhole(File(extFolder, it)) }
+                ?.forEach { if (AppResources.copy(context, it)) LogUtil.i(AppConfig.TAG, "Copied from apk assets folder: $it") }
         } catch (e: Exception) {
             LogUtil.e(ANG_PACKAGE, "asset copy failed", e)
         }

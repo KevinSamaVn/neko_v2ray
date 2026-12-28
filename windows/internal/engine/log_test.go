@@ -2,6 +2,7 @@ package engine
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/xtls/xray-core/common/errors"
@@ -23,5 +24,13 @@ func TestLog(t *testing.T) {
 	lines = &logBuffer{}
 	if KeepErrors(path); len(ReadLog().Errors) != 1 {
 		t.Error("forgotten after a restart")
+	}
+}
+
+func TestLogKeepsNoKeyToAPlan(t *testing.T) {
+	b := &logBuffer{}
+	b.put("user 7f0c1a52-1111-4222-8333-123456789abc at https://a.vn/sub/AbCdEf_123-x to 1.2.3.4", false)
+	if !strings.HasSuffix(b.lines[0], "user 7f0c1a52… at https://a.vn/sub/… to 1.2.3.4") {
+		t.Error(b.lines[0])
 	}
 }

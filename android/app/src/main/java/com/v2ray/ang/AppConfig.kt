@@ -30,6 +30,13 @@ object AppConfig {
     const val PREF_KEEP_ALIVE = "pref_keep_alive"
     const val PREF_NETWORK_BOOST = "pref_network_boost"
     const val PREF_PRIVATE_DNS = "pref_private_dns"
+    const val PREF_TERMS = "pref_terms"
+    const val PREF_SETUP_DONE = "pref_setup_done"
+    const val PREF_COUNTRY = "pref_country"
+    const val PREF_FONT = "pref_font"
+    const val PREF_TEXT_SIZE = "pref_text_size"
+    const val PREF_RESOURCES_CHECKED = "pref_resources_checked"
+    const val PREF_ACCOUNT_BACKUP = "pref_account_backup"
     const val PREF_AUTO_CONNECT = "pref_auto_connect_mobile"
     const val PREF_MUX_SERVERS = "pref_mux_servers"
     const val PREF_UPDATE_LATER = "pref_update_later"
@@ -226,6 +233,7 @@ object AppConfig {
     const val DEFAULT_OUTBOUND_DOMAIN_RESOLVE_METHOD = "1"
     const val DEFAULT_VPN_BYPASS_LAN = "1"
     const val DEFAULT_HEV_TUNNEL_LOGLEVEL = "warn"
+    const val DEFAULT_LOGLEVEL = "debug"
     const val DEFAULT_MUX_XUDP_CONCURRENCY = "8"
 
     /** Message constants for communication. */

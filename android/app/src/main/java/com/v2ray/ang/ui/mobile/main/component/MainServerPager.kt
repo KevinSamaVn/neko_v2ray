@@ -53,6 +53,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -554,9 +556,12 @@ private fun RowButton(@DrawableRes icon: Int, @StringRes label: Int, onClick: ()
 /** Shown in place of an empty list: the mascot and the quickest way to add a server. */
 @Composable
 private fun EmptyServerList(onImportClipboard: () -> Unit, onSignIn: () -> Unit, contentPadding: PaddingValues) {
+    // The pager keeps the tabs beside this one ready. The mascot must not have the screen drawn on and on for them.
+    var isInView by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .onGloballyPositioned { isInView = !it.boundsInWindow().isEmpty }
             .verticalScroll(rememberScrollState())
             .padding(contentPadding)
             .padding(horizontal = 24.dp, vertical = 16.dp),
@@ -575,7 +580,7 @@ private fun EmptyServerList(onImportClipboard: () -> Unit, onSignIn: () -> Unit,
             contentDescription = null,
             modifier = Modifier
                 .padding(vertical = 20.dp)
-                .floating()
+                .then(if (isInView) Modifier.floating() else Modifier)
                 .sparks(pets)
                 .graphicsLayer {
                     scaleX = hop.value

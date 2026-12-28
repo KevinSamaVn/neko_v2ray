@@ -17,6 +17,7 @@ import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
+import com.v2ray.ang.core.CoreConfigManager
 import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
@@ -42,12 +43,16 @@ import com.v2ray.ang.ui.mobile.HotspotActivity
 import com.v2ray.ang.ui.mobile.LanShareActivity
 import com.v2ray.ang.ui.mobile.LogcatActivity
 import com.v2ray.ang.ui.mobile.PerAppProxyActivity
+import com.v2ray.ang.ui.mobile.ResourceDialog
+import com.v2ray.ang.ui.mobile.isResourceCheckDue
 import com.v2ray.ang.ui.mobile.RoutingSettingActivity
 import com.v2ray.ang.ui.mobile.SettingsActivity
 import com.v2ray.ang.ui.mobile.SubSettingActivity
 import com.v2ray.ang.ui.mobile.UserAssetActivity
 import com.v2ray.ang.ui.mobile.base.HelperBaseComponentActivity
 import com.v2ray.ang.ui.mobile.compose.ConfirmDialog
+import com.v2ray.ang.ui.mobile.setup.SetupActivity
+import com.v2ray.ang.ui.mobile.setup.TermsActivity
 import com.v2ray.ang.ui.mobile.main.component.MainDestination
 import com.v2ray.ang.ui.mobile.main.component.MainScreen
 import com.v2ray.ang.ui.mobile.server.ProfileEditorResult
@@ -75,11 +80,18 @@ import kotlinx.coroutines.withContext
 
 open class MainActivity : HelperBaseComponentActivity() {
 
+    /** The first start begins with the setup screens; they open this one when done. */
+    protected open val needsSetup get() = !MmkvManager.decodeSettingsBool(AppConfig.PREF_SETUP_DONE, false)
+
+    protected open val needsResources get() = isResourceCheckDue
+
     protected val mainViewModel: MainViewModel by viewModels {
         MainViewModel.Factory(application)
     }
 
     private var askToRunInBackground by mutableStateOf(false)
+    private var askForResources by mutableStateOf(false)
+    private var askForTerms by mutableStateOf(false)
 
     private val qrScanner = registerForActivityResult(QRCodeScanContract()) { text ->
         if (text != null) mainViewModel.onAction(MainAction.ImportBatchConfig(text))
@@ -119,11 +131,17 @@ open class MainActivity : HelperBaseComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (needsSetup) {
+            startActivity(Intent(this, SetupActivity::class.java))
+            finish()
+            return
+        }
         mainViewModel.onAction(MainAction.Initialize)
 
         checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
         if (savedInstanceState == null) {
             askToRunInBackground = BackgroundPermission.shouldAsk(this)
+            askForResources = needsResources
             AutoConnectReceiver.arm(applicationContext)
         }
         handleRefreshIntent(intent)
@@ -163,6 +181,16 @@ open class MainActivity : HelperBaseComponentActivity() {
     override fun ScreenContent() {
         BackHandler { moveTaskToBack(false) }
         MainContent(mainViewModel, ::handleMainAction, ::navigateTo)
+        if (askForTerms) {
+            ConfirmDialog(
+                title = stringResource(R.string.terms_title),
+                message = stringResource(R.string.terms_needed),
+                confirmText = stringResource(R.string.terms_read),
+                dismissText = stringResource(R.string.battery_prompt_later),
+                onConfirm = { startActivity(Intent(this, TermsActivity::class.java)) },
+                onDismiss = { askForTerms = false }
+            )
+        }
         if (askToRunInBackground) {
             ConfirmDialog(
                 title = stringResource(R.string.battery_prompt_title),
@@ -173,8 +201,28 @@ open class MainActivity : HelperBaseComponentActivity() {
                 onDismiss = { askToRunInBackground = false }
             )
         }
+        if (askForResources && !askToRunInBackground) ResourceDialog { askForResources = false }
+        val newServers by NekoAccount.newServers.collectAsStateWithLifecycle()
+        if (newServers.isNotEmpty() && !askToRunInBackground && !askForResources) {
+            ConfirmDialog(
+                title = stringResource(R.string.new_servers_title),
+                message = stringResource(R.string.new_servers_text, newServers.joinToString()),
+                confirmText = stringResource(R.string.account_sync),
+                dismissText = stringResource(R.string.battery_prompt_later),
+                onConfirm = {
+                    lifecycleScope.launch {
+                        when (val outcome = NekoAccount.sync(all = true)) {
+                            is NekoAccount.Outcome.Done -> toast(outcome.problem?.res?.takeIf { it != 0 } ?: R.string.new_servers_done)
+                            is NekoAccount.Outcome.Failed -> toast(outcome.problem.text ?: getString(outcome.problem.res))
+                            else -> Unit
+                        }
+                    }
+                },
+                onDismiss = NekoAccount::laterNewServers
+            )
+        }
         val update by AppUpdate.found.collectAsStateWithLifecycle()
-        if (!askToRunInBackground) update?.let { UpdateDialog(it, AppUpdate::later) }
+        if (!askToRunInBackground && !askForResources) update?.let { UpdateDialog(it, AppUpdate::later) }
     }
 
     @Composable
@@ -183,7 +231,7 @@ open class MainActivity : HelperBaseComponentActivity() {
         onAction: (MainAction) -> Unit,
         onNavigate: (MainDestination) -> Unit
     ) {
-        MainScreen(mainViewModel, onAction, onNavigate, canShowTour = !askToRunInBackground && AppUpdate.found.collectAsStateWithLifecycle().value == null)
+        MainScreen(mainViewModel, onAction, onNavigate, canShowTour = !askToRunInBackground && !askForResources && AppUpdate.found.collectAsStateWithLifecycle().value == null)
     }
 
     private fun handleMainAction(action: MainAction) {
@@ -269,7 +317,15 @@ open class MainActivity : HelperBaseComponentActivity() {
         ) {
             checkAndRequestPermission(PermissionType.ACCESS_LOCAL_NETWORK) {}
         }
-        LauncherManager.startService(this)
+        connectIfAllowed { LauncherManager.startService(this) }
+    }
+
+    /** Without the terms a server they cover is explained, not started. */
+    private fun connectIfAllowed(guid: String? = mainViewModel.uiState.value.selectedGuid, connect: () -> Unit) {
+        lifecycleScope.launch {
+            val refused = guid != null && withContext(Dispatchers.IO) { CoreConfigManager.needsTerms(applicationContext, guid) }
+            if (refused) askForTerms = true else connect()
+        }
     }
 
     private fun importManually(createConfigType: Int) {
@@ -347,10 +403,13 @@ open class MainActivity : HelperBaseComponentActivity() {
 
     private fun setSelectServer(guid: String) {
         val selected = mainViewModel.uiState.value.selectedGuid
-        if (guid != selected) {
+        if (guid == selected) return
+        fun select() {
             mainViewModel.updateSelectedGuid(guid)
             LauncherManager.restartService(this)
         }
+        // While connected, picking a server connects to it.
+        if (mainViewModel.uiState.value.isRunning) connectIfAllowed(guid, ::select) else select()
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {

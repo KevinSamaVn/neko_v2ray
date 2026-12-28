@@ -298,6 +298,12 @@
             android:name=".ui.mobile.LanShareActivity"
             android:exported="false" />
         <activity
+            android:name=".ui.mobile.setup.SetupActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.mobile.setup.TermsActivity"
+            android:exported="false" />
+        <activity
             android:name=".ui.mobile.BackgroundActivity"
             android:exported="false"
             android:windowSoftInputMode="stateUnchanged|adjustResize" />
@@ -358,6 +364,21 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="proxy" />
+        </service>
+
+        <receiver
+            android:name=".handler.AccountTask$Receiver"
+            android:exported="false" />
+
+        <!-- Beside the VPN, so that it knows whether that runs. -->
+        <service
+            android:name=".service.AutoConnectService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:process=":daemon">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Tests the VPN servers and connects when Wi-Fi is left for mobile data" />
         </service>
 
         <service

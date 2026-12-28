@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -45,6 +46,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.R
+import com.v2ray.ang.ui.mobile.compose.ThemeManager
+import com.v2ray.ang.handler.SettingsManager
+import com.v2ray.ang.handler.AppBackground
+import com.v2ray.ang.handler.AccountBackup
+import com.v2ray.ang.dto.PortalBackup
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.EndedPlan
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.extension.toTrafficString
@@ -82,7 +89,14 @@ class AccountActivity : BaseComponentActivity() {
         val ordersProblem by viewModel.ordersProblem.collectAsStateWithLifecycle()
         val order by viewModel.order.collectAsStateWithLifecycle()
         val orderProblem by viewModel.orderProblem.collectAsStateWithLifecycle()
-        LaunchedEffect(state?.user, state?.ended) { if (state?.ended == false) viewModel.loadOrders() }
+        val askRestore by viewModel.askRestore.collectAsStateWithLifecycle()
+        val backups by AccountBackup.list.collectAsStateWithLifecycle()
+        val backupProblem by viewModel.backupProblem.collectAsStateWithLifecycle()
+        LaunchedEffect(state?.user, state?.ended) {
+            if (state?.ended != false) return@LaunchedEffect
+            viewModel.loadOrders()
+            viewModel.loadBackup()
+        }
         val plans = remember(state, revision, isLoading) {
             MmkvManager.decodeSubscriptions().map { it.subscription }.filter { it.accountPlan != null }
         }
@@ -100,8 +114,25 @@ class AccountActivity : BaseComponentActivity() {
             onOpenSite = { Utils.openUri(this, BuildConfig.PORTAL_URL) },
             onAvatar = { showAvatar = true },
             onEditAvatar = viewModel::openAvatarEditor,
-            orders = { Orders(orders, more, ordersProblem, viewModel::openOrder) { viewModel.loadOrders(next = true) } }
+            orders = { Orders(orders, more, ordersProblem, viewModel::openOrder) { viewModel.loadOrders(next = true) } },
+            backup = {
+                BackupCard(backups, backupProblem, !isLoading, onMake = viewModel::makeBackup, onRestore = viewModel::askRestore, onDelete = viewModel::deleteBackup)
+            }
         )
+        askRestore?.let { saved -> ConfirmDialog(
+            title = stringResource(R.string.backup_restore),
+            message = stringResource(R.string.backup_restore_question, Utils.formatTimestamp(saved.at * 1000), saved.device.orEmpty()),
+            confirmText = stringResource(R.string.backup_restore),
+            dismissText = stringResource(R.string.battery_prompt_later),
+            onConfirm = {
+                viewModel.restoreBackup(saved) {
+                    SettingsManager.initApp(applicationContext)
+                    ThemeManager.refresh()
+                    AppBackground.load(applicationContext)
+                }
+            },
+            onDismiss = { viewModel.askRestore(null) }
+        ) }
         order?.let { OrderDialog(it, isLoading, orderProblem, viewModel::syncPlans, viewModel::closeOrder) }
         val avatar = state?.avatar
         if (showAvatar && avatar != null) AvatarDialog(
@@ -134,7 +165,8 @@ fun AccountScreen(
     onOpenSite: () -> Unit,
     onAvatar: () -> Unit = {},
     onEditAvatar: () -> Unit = {},
-    orders: @Composable () -> Unit = {}
+    orders: @Composable () -> Unit = {},
+    backup: @Composable () -> Unit = {}
 ) {
     val pixel = LocalPixelColors.current
     var signOut by rememberSaveable { mutableStateOf<Boolean?>(null) }
@@ -202,6 +234,7 @@ fun AccountScreen(
                     WideButton(stringResource(R.string.account_sync), !isLoading, onSync)
                     orders()
                     Plans(plans, state.unusable)
+                    backup()
                     TextButton(onClick = onOpenSite, modifier = Modifier.padding(horizontal = 8.dp)) {
                         Text(stringResource(R.string.account_open_site), color = pixel.accentText)
                     }
@@ -228,6 +261,66 @@ fun AccountScreen(
                 onSignOut(everywhere)
             },
             onDismiss = { signOut = null }
+        )
+    }
+}
+
+/** The backups of the account: when each was made, and what can be done with it. */
+@Composable
+private fun BackupCard(
+    backups: List<PortalBackup>?, problem: String?, enabled: Boolean, onMake: () -> Unit, onRestore: (PortalBackup) -> Unit, onDelete: (PortalBackup) -> Unit
+) = PixelCard {
+    val pixel = LocalPixelColors.current
+    var isAutomatic by remember(backups) { mutableStateOf(AccountBackup.isAutomatic) }
+    var askDelete by remember { mutableStateOf<PortalBackup?>(null) }
+    Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp)) {
+            Text(stringResource(R.string.backup_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            if (problem != null || backups.isNullOrEmpty()) Text(
+                problem ?: if (backups == null) "…" else stringResource(R.string.backup_none),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (problem != null) pixel.pingBad else MaterialTheme.colorScheme.onSurface
+            )
+        }
+        backups?.forEach { backup ->
+            Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(Utils.formatTimestamp(backup.at * 1000), style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        listOfNotNull(backup.device?.ifBlank { null }, if (AccountBackup.isOwn(backup)) null else stringResource(R.string.backup_foreign)).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                PixelButton(onClick = { onRestore(backup) }, enabled = enabled, color = pixel.sky, contentPadding = PaddingValues(horizontal = 10.dp)) {
+                    Text(stringResource(R.string.backup_restore), maxLines = 1)
+                }
+                IconButton(onClick = { askDelete = backup }, enabled = enabled) {
+                    Icon(painterResource(R.drawable.ic_delete_24dp), stringResource(R.string.backup_delete), Modifier.size(24.dp))
+                }
+            }
+        }
+        SettingsSwitchItem(
+            title = stringResource(R.string.backup_auto),
+            summary = stringResource(R.string.backup_auto_hint),
+            checked = isAutomatic,
+            onCheckedChange = {
+                isAutomatic = it
+                MmkvManager.encodeSettings(AppConfig.PREF_ACCOUNT_BACKUP, it)
+            }
+        )
+        PixelButton(
+            onClick = onMake, enabled = enabled, color = pixel.mint, contentPadding = PaddingValues(horizontal = 6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+        ) { Text(stringResource(R.string.backup_now), maxLines = 1) }
+    }
+    askDelete?.let { backup ->
+        ConfirmDialog(
+            message = stringResource(R.string.backup_delete_question, Utils.formatTimestamp(backup.at * 1000)),
+            confirmText = stringResource(R.string.action_delete),
+            onConfirm = { onDelete(backup) },
+            onDismiss = { askDelete = null }
         )
     }
 }

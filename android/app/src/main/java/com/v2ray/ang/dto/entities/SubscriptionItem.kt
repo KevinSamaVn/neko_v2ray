@@ -19,5 +19,7 @@ data class SubscriptionItem(
     val accountPlan: String? = null,
     /** The user had added it before the account was known, so it stays when the plan or the account goes. */
     val accountOwn: Boolean = false,
+    /** Stands for the VLESS servers the link gave last, see SubscriptionMark. */
+    var serversMark: String? = null,
 )
 

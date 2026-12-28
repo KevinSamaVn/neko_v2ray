@@ -1,6 +1,15 @@
 package com.v2ray.ang.ui.mobile.main.component
 
 import androidx.compose.animation.AnimatedVisibility
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.foundation.layout.offset
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,6 +39,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -44,6 +58,9 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.handler.SoundFx
 import com.v2ray.ang.ui.mobile.compose.QRCodeDialog
 import com.v2ray.ang.ui.mobile.compose.SubscriptionUpdateDialog
+import com.v2ray.ang.ui.mobile.compose.foldUp
+import com.v2ray.ang.ui.mobile.compose.keepIn
+import com.v2ray.ang.ui.mobile.compose.rememberScrollFold
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.MainStatus
 import com.v2ray.ang.ui.mobile.tour.LocalTour
@@ -255,11 +272,21 @@ fun MainScreen(
             val layoutDirection = LocalLayoutDirection.current
             val bottomBarHeight = with(LocalDensity.current) { bottomBarHeightPx.toDp() }
 
+            val list = rememberGraphicsLayer()
+            val infoFold = rememberScrollFold()
+            var listTop by remember { mutableIntStateOf(0) }
+            val infoHeights = remember { mutableStateMapOf<String, Int>() }
+
+            val infoCover by rememberUpdatedState(
+                groups.getOrNull(pagerState.currentPage)?.takeIf { it.info != null && !showSearch }?.let { infoHeights[it.id] } ?: 0
+            )
+
             Box(Modifier.fillMaxSize()) {
                 if (groups.isNotEmpty()) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
+                            .keepIn(list)
                             // No bottom padding: the lists run behind the floating connection bar.
                             .padding(
                                 start = innerPadding.calculateStartPadding(layoutDirection),
@@ -281,17 +308,23 @@ fun MainScreen(
                             )
                         }
 
-                        val info = groups.getOrNull(pagerState.currentPage)?.info
-                        AnimatedVisibility(visible = info != null && !showSearch) {
-                            // Keeps the last content while the panel folds away.
-                            val last = remember { mutableStateOf(info) }
-                            if (info != null) last.value = info
-                            last.value?.let { SubscriptionInfoPanel(it, Modifier.tourSpot(TourSpot.Info)) }
-                        }
-
                         HorizontalPager(
                             state = pagerState,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .onPlaced { listTop = it.positionInRoot().y.roundToInt() }
+                                .nestedScroll(infoFold)
+                                .pointerInput(infoFold) {
+                                    // A tap on a panel must not choose the server below it. Swipes still scroll the list.
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                                            if (event.type != PointerEventType.Press) continue
+                                            val shown = (if (infoFold.isGone) 0 else infoCover)..(size.height - bottomBarHeightPx)
+                                            event.changes.forEach { if (it.position.y.roundToInt() !in shown) it.consume() }
+                                        }
+                                    }
+                                },
                             userScrollEnabled = true,
                             beyondViewportPageCount = 1,
                             key = { page -> groups.getOrNull(page)?.id ?: "group-page-$page" }
@@ -318,12 +351,30 @@ fun MainScreen(
                                 onSignIn = { onNavigate(MainDestination.Account) },
                                 contentPadding = PaddingValues(
                                     start = 0.dp,
-                                    top = 4.dp,
+                                    // Room for the panel, which lies over the list and never moves it.
+                                    top = 4.dp + if (group.info != null && !showSearch) with(LocalDensity.current) { (infoHeights[group.id] ?: infoHeights.values.maxOrNull() ?: 0).toDp() } else 0.dp,
                                     end = 0.dp,
                                     bottom = bottomBarHeight + 8.dp
                                 )
                             )
                         }
+                    }
+                }
+                val info = groups.getOrNull(pagerState.currentPage)?.info
+                AnimatedVisibility(visible = info != null && !showSearch, enter = fadeIn(tween(180)), exit = fadeOut(tween(120))) {
+                    // Keeps the last content while the panel fades away.
+                    val last = remember { mutableStateOf(info) }
+                    if (info != null) last.value = info
+                    last.value?.let {
+                        SubscriptionInfoPanel(
+                            it, list,
+                            Modifier
+                                .padding(start = innerPadding.calculateStartPadding(layoutDirection), end = innerPadding.calculateEndPadding(layoutDirection))
+                                .offset { IntOffset(0, listTop) }
+                                .onSizeChanged { size -> groups.getOrNull(pagerState.currentPage)?.let { group -> infoHeights[group.id] = size.height } }
+                                .foldUp(infoFold)
+                                .tourSpot(TourSpot.Info)
+                        )
                     }
                 }
                 MainBottomBar(
@@ -334,6 +385,7 @@ fun MainScreen(
                     connectedAt = uiState.connectedAt,
                     delayMillis = tested?.delayMillis,
                     onAction = onAction,
+                    behind = list,
                     onOpenLog = { onNavigate(MainDestination.Logcat) },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)

@@ -198,6 +198,7 @@ fun PerAppProxyScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.per_app_proxy_settings_enable),
+                            modifier = Modifier.weight(1f, fill = false),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -214,6 +215,7 @@ fun PerAppProxyScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.switch_bypass_apps_mode),
+                            modifier = Modifier.weight(1f, fill = false),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )

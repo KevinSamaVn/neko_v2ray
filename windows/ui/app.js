@@ -412,7 +412,7 @@ function settings() {
         oninput: e => document.documentElement.style.setProperty('--veil', e.target.value / 100), onchange: e => save({ veil: Number(e.target.value) }) }))),
     section('GIỚI THIỆU', h('p', {}, 'Neko V2ray made by Tnvan & Opus.'), h('p', { class: 'soft' }, `Neko v2ray ${S.version} · Xray-core ${S.core}`),
       h('button', { class: 'accent', 'data-tour': 'site', style: 'text-decoration:underline', onclick: () => attempt('website') }, 'nekovpn.org')),
-    section('GHI CÔNG', h('div', { class: 'credits' }, [['Husky', 'Spoof SNI'], ['Tnvan', 'Neko v2ray'], ['Opus', 'Neko v2ray'], ['carlelieser', 'Chia sẻ hotspot (shizzi)'], ['2dust', 'v2rayNG'], ['40hara']].map(([name, part]) => h('span', {}, '★ ' + name, part && h('small', {}, ' ' + t(part)))))));
+    section('GHI CÔNG', h('div', { class: 'credits' }, [['Husky', 'Spoof SNI (Magic V2ray)'], ['Tnvan', 'Neko v2ray'], ['Opus', 'Neko v2ray'], ['carlelieser', 'Hotspot (Shizzi)'], ['2dust', 'Xray Core (V2rayNG)'], ['40hara', 'Artist']].map(([name, part]) => h('span', {}, '★ ' + name, h('small', {}, ' ' + t(part)))))));
 }
 const usage = s => s.total < 0 && s.expires < 0 ? t('Hem biết nữa') : [s.used || s.total > 0 ? size(s.used) + (s.total > 0 ? ' / ' + size(s.total) : '') : '', s.expires > 0 ? t('Hết hạn %s', new Date(s.expires * 1000).toLocaleDateString(lang)) : s.expires ? '' : t('Chưa kích hoạt')].filter(Boolean).join(' · ');
 async function tune() {

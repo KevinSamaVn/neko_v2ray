@@ -11,7 +11,9 @@ data class SubscriptionUpdateResult(
     val successCount: Int = 0,     // Subscriptions updated successfully
     val failureCount: Int = 0,     // Subscriptions failed to update
     val skipCount: Int = 0,        // Subscriptions skipped (disabled)
-    val failure: SubscriptionFailure? = null
+    val failure: SubscriptionFailure? = null,
+    /** Only when just that was asked for. */
+    val mark: String? = null
 ) {
     /**
      * Combine two results by adding their counts

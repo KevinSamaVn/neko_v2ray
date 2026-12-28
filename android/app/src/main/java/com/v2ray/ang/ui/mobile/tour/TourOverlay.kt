@@ -1,6 +1,7 @@
 package com.v2ray.ang.ui.mobile.tour
 
 import android.animation.ValueAnimator
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateRectAsState
@@ -118,7 +119,7 @@ fun TourOverlay(state: TourState, drawer: DrawerState) {
 @Composable
 private fun Running(state: TourState, steps: List<TourStep>, drawer: DrawerState, art: NekoArt) {
     val actor = remember { NekoActor(art) }
-    val still = remember { !ValueAnimator.areAnimatorsEnabled() }
+    val still = remember { Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ValueAnimator.areAnimatorsEnabled() }
     var index by remember { mutableIntStateOf(0) }
     val step = steps[index]
     val speech = Speech.parse(stringResource(step.text))

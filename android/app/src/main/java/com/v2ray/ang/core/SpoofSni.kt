@@ -24,7 +24,10 @@ object SpoofSni {
     /** Stored instead of a method when the user switched off what [isPreset] would switch on. */
     const val METHOD_OFF = "off"
 
-    /** Servers with this address get a decoy without being asked: this very domain, with [PRESET_TTL]. */
+    /**
+     * Servers with this address get a decoy without being asked: this very domain, with [PRESET_TTL].
+     * Like every TTL given here it is only tried first. Where it does not work the core measures one.
+     */
     const val PRESET_DOMAIN = "www.speedtest.net"
     const val PRESET_TTL = 1
 
@@ -85,6 +88,24 @@ object SpoofSni {
     fun isPreset(profile: ProfileItem): Boolean =
         profile.security == AppConfig.TLS && profile.spoof.isNullOrBlank() && profile.spoofMethod != METHOD_OFF &&
             hasPresetAddress(profile) && findProblem(profile, PRESET_DOMAIN, PRESET_TTL) == null
+
+    /** The phone's Linux version, and whether the core has to test it before each new network. It decides by itself. */
+    val kernel: Pair<String, Boolean> by lazy {
+        val version = System.getProperty("os.version").orEmpty().takeWhile { it.isDigit() || it == '.' }
+        version to isOldKernel(version)
+    }
+
+    /** Linux before 4.17 may send a copy of the decoy, which then can no longer be swapped. */
+    fun isOldKernel(version: String): Boolean {
+        val (major, minor) = (version.split('.').map { it.toIntOrNull() ?: 0 } + listOf(0, 0))
+        return major < 4 || major == 4 && minor < 17
+    }
+
+    /** Whether [apply] would add a decoy, as far as the profile alone tells. */
+    fun isUsed(profile: ProfileItem, auto: Boolean): Boolean = profile.security == AppConfig.TLS && (
+        !profile.spoof.isNullOrBlank() || isPreset(profile) ||
+            auto && profile.spoofMethod != METHOD_OFF && profile.server?.trim()?.removeSuffix(".").let { isDomain(it) && findProblem(profile, it.orEmpty(), null) == null }
+        )
 
     /** Checks a profile as the server editor is about to save it. */
     fun findProblem(profile: ProfileItem): Problem? {

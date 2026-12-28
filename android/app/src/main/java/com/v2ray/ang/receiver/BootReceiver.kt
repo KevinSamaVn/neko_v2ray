@@ -45,7 +45,7 @@ class BootReceiver : BroadcastReceiver() {
             }
         }
 
-        AutoConnectReceiver.arm(context)
+        AutoConnectReceiver.begin(context)
 
         if (!MmkvManager.decodeStartOnBoot()) {
             LogUtil.i(AppConfig.TAG, "BootReceiver: Auto-start on boot is disabled")

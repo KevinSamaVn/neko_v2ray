@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.ui.mobile.compose.PixelMenu
+import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.ui.mobile.compose.bouncy
@@ -83,6 +84,7 @@ fun MainTopBar(
 
     AppTopBar(
         title = stringResource(R.string.app_name).uppercase(),
+        subtitle = "v${BuildConfig.VERSION_NAME}",
         onBackClick = {},
         isLoading = isLoading,
         isSearchActive = showSearch,

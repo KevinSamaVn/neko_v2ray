@@ -9,10 +9,15 @@ data class PortalAnswer(
     val orders: List<PortalOrder>? = null,
     val more: Boolean = false,
     val order: PortalOrder? = null,
+    val backup: PortalBackup? = null,
+    val backups: List<PortalBackup>? = null,
     val need_otp: Boolean = false,
     val login: Boolean = false,
     val error: String? = null,
 )
+
+/** One of the two backups of the account; [at] in seconds, which is also its name. [data] is the ZIP file in Base64, when asked for. */
+data class PortalBackup(val at: Long = 0, val size: Int = 0, val device: String? = null, val data: String? = null)
 
 data class PortalUser(val username: String? = null, val name: String? = null, val avatar: PortalAvatar? = null)
 

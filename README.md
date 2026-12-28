@@ -11,7 +11,9 @@ phát triển từ v2rayNG và không cần root. App có giao diện pixel 8-bi
 - Đăng nhập Neko (không bắt buộc): tự đồng bộ gói của you.nekovpn.org thành TIKTOK, VNPT và VIETTEL, xem đơn hàng, đổi avatar.
 - Báo bản mới: app tự báo khi có phiên bản mới, bấm một nút là trình duyệt tải đúng file cho máy.
 - Dùng cùng DNS riêng tư (Android): bật DNS AdGuard hoặc Google vẫn dùng VPN được.
-- Tự bật VPN khi dùng dữ liệu di động, tự tắt khi có Wi-Fi (Android).
+- Tự bật VPN khi dùng dữ liệu di động, tự tắt khi có Wi-Fi (Android). App đo HTTP rồi chọn máy chủ trả lời nhanh nhất.
+- Sao lưu theo tài khoản (Android): mỗi tài khoản giữ 2 bản, tự sao lưu mỗi 24 giờ, đổi máy thì khôi phục lại.
+- Kiểm tra tài nguyên (Android): tìm tệp thiếu hoặc hỏng rồi bổ sung ngay trong app.
 - Nhật ký dễ hiểu: gom dòng giống nhau, chỉ ra lỗi và cách sửa, xuất file `.txt`.
 - 🐱 Neko Mux Auto: so sánh hai cách mở kết nối và tự bật Mux nếu nhanh hơn.
 - Giữ kết nối lâu dài: hạn chế gián đoạn khi nhắn tin, gọi điện và nhận thông báo.
@@ -52,6 +54,7 @@ Các mục dưới đây nói về bản Android. Bản Windows có hướng d�
 | Quy tắc định tuyến | Có sẵn bộ quy tắc cho Việt Nam, tất cả đều tắt |
 | Hijack DNS | Bật: mọi truy vấn DNS qua DNS module của Xray, rồi đi qua proxy |
 | Hiệu ứng âm thanh | Bật |
+| Cấp độ nhật ký | Debug, UUID và link đăng ký được che |
 | Hiển thị tốc độ mạng | Bật (trên thông báo) |
 | DNS từ xa | `1.1.1.1` |
 | DNS kết nối trực tiếp | `203.162.4.190` |
@@ -66,6 +69,8 @@ hạn dùng. Bấm vào đơn hàng để xem UUID và link. Avatar đổi ở �
 
 App chỉ gửi mật khẩu tới you.nekovpn.org lúc đăng nhập và không lưu lại. Phiên đăng nhập được mã hóa bằng khóa của
 riêng máy đó (Android Keystore, Windows DPAPI). Đăng xuất sẽ bỏ các gói của tài khoản, máy chủ bạn tự thêm vẫn còn.
+
+**Sao lưu theo tài khoản** nằm ở cuối màn này. Bản sao lưu gồm máy chủ và cài đặt, không có phiên đăng nhập.
 
 ## Spoof SNI
 
@@ -113,7 +118,7 @@ và Thái Lan. Máy có thể cảnh báo hoặc chặn ứng dụng chưa đăn
 1. Chỉ tải APK từ trang Releases của dự án và kiểm tra chữ ký như trong [SECURITY.md](SECURITY.md).
 2. Nếu có nút tiếp tục cài đặt, bấm tiếp tục. Một số máy Xiaomi hỏi hai lần.
 3. Nếu bị chặn hẳn, dùng quy trình cài nâng cao của Android (bật tùy chọn nhà phát triển, chờ 24 giờ) hoặc cài qua
-   máy tính: `adb install Android_Neko_v2ray_1.0.9_arm64-v8a.apk`.
+   máy tính: `adb install Android_Neko_v2ray_1.0.10_arm64-v8a.apk`.
 
 ## Tốc độ và ổn định
 
@@ -179,8 +184,8 @@ Thay đổi của từng bản ở [CHANGELOG.md](CHANGELOG.md).
 
 Made by Tnvan & Opus · [nekovpn.org](https://nekovpn.org)
 
-Cảm ơn Husky (Spoof SNI), 2dust (v2rayNG), carlelieser (chia sẻ hotspot), 40hara, và các dự án Xray-core, Magic V2Ray,
-hev-socks5-tunnel.
+Cảm ơn Husky (Spoof SNI, Magic V2ray), carlelieser (Hotspot, Shizzi), 2dust (Xray Core, V2rayNG), 40hara (Artist) và dự
+án hev-socks5-tunnel.
 
 ## Giấy phép
 

@@ -35,6 +35,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import com.v2ray.ang.ui.mobile.compose.LocalPictureLayer
+import com.v2ray.ang.ui.mobile.compose.canBlur
+import com.v2ray.ang.ui.mobile.compose.frosted
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -77,12 +81,14 @@ fun SiteIcon(host: String, tint: Color, size: Dp, modifier: Modifier = Modifier)
  * gold frame in both themes, so that it cannot be taken for one more server.
  */
 @Composable
-fun SubscriptionInfoPanel(info: SubscriptionSummary, modifier: Modifier = Modifier) {
+fun SubscriptionInfoPanel(info: SubscriptionSummary, /** The list that scrolls below it. */ behind: GraphicsLayer? = null, modifier: Modifier = Modifier) {
     PixelPanel(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        color = Color.White.copy(alpha = 0.72f),
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .frosted(LocalPictureLayer.current, behind),
+        // Without the blur the rows below would mix with the text.
+        color = Color.White.copy(alpha = if (canBlur) 0.72f else 0.93f),
         borderColor = Gold,
         solid = true,
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
@@ -209,9 +215,7 @@ private fun WebsiteRow(info: SubscriptionSummary) {
     val context = LocalContext.current
     val open = info.websiteUrl
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (open != null) Modifier.clickable { Utils.openUri(context, open) } else Modifier),
+        modifier = if (open != null) Modifier.clickable { Utils.openUri(context, open) } else Modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {

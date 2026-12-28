@@ -2,6 +2,7 @@ package com.v2ray.ang.ui.mobile.compose
 
 import android.app.Activity
 import android.os.Build
+import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -227,29 +229,40 @@ internal fun imageScheme(seed: Int, dark: Boolean): Pair<ColorScheme, PixelColor
 
 val LocalPixelColors = staticCompositionLocalOf { LightPixelColors }
 
-private val PixelFont = FontFamily(Font(R.font.vt323))
+/** The fonts the user can choose from. All but the first belong to the phone. */
+enum class AppFont(@StringRes val label: Int, val family: FontFamily, val scale: Float = 0.78f) {
+    PIXEL(R.string.font_pixel, FontFamily(Font(R.font.vt323)), 1f),
+    ROUND(R.string.font_plain, FontFamily.SansSerif),
+    SERIF(R.string.font_serif, FontFamily.Serif),
+    MONO(R.string.font_mono, FontFamily.Monospace, 0.72f),
+    HAND(R.string.font_hand, FontFamily.Cursive, 0.95f),
+}
 
-/** VT323 draws small for its size, so every style is a few sp above the Material default. */
-private fun pixelStyle(size: Int, line: Int) =
-    TextStyle(fontFamily = PixelFont, fontWeight = FontWeight.Normal, fontSize = size.sp, lineHeight = line.sp)
-
-private val PixelTypography = Typography(
-    displayLarge = pixelStyle(60, 64),
-    displayMedium = pixelStyle(50, 54),
-    displaySmall = pixelStyle(42, 46),
-    headlineLarge = pixelStyle(38, 42),
-    headlineMedium = pixelStyle(34, 38),
-    headlineSmall = pixelStyle(28, 32),
-    titleLarge = pixelStyle(28, 32),
-    titleMedium = pixelStyle(22, 26),
-    titleSmall = pixelStyle(21, 25),
-    bodyLarge = pixelStyle(21, 24),
-    bodyMedium = pixelStyle(19, 22),
-    bodySmall = pixelStyle(18, 20),
-    labelLarge = pixelStyle(21, 24),
-    labelMedium = pixelStyle(18, 20),
-    labelSmall = pixelStyle(17, 19),
-)
+/** VT323 draws small for its size, so every style is a few sp above the Material default. Other fonts are scaled back. */
+private fun appTypography(font: AppFont, percent: Int): Typography {
+    fun pixelStyle(size: Int, line: Int) = (font.scale * percent / 100f).let {
+        // The phone's fonts stand taller than VT323, so their lines shrink less.
+        val lineScale = (it * if (font == AppFont.PIXEL) 1f else 1.1f)
+        TextStyle(fontFamily = font.family, fontWeight = FontWeight.Normal, fontSize = (size * it).sp, lineHeight = (line * lineScale).sp)
+    }
+    return Typography(
+        displayLarge = pixelStyle(60, 64),
+        displayMedium = pixelStyle(50, 54),
+        displaySmall = pixelStyle(42, 46),
+        headlineLarge = pixelStyle(38, 42),
+        headlineMedium = pixelStyle(34, 38),
+        headlineSmall = pixelStyle(28, 32),
+        titleLarge = pixelStyle(28, 32),
+        titleMedium = pixelStyle(22, 26),
+        titleSmall = pixelStyle(21, 25),
+        bodyLarge = pixelStyle(21, 24),
+        bodyMedium = pixelStyle(19, 22),
+        bodySmall = pixelStyle(18, 20),
+        labelLarge = pixelStyle(21, 24),
+        labelMedium = pixelStyle(18, 20),
+        labelSmall = pixelStyle(17, 19),
+    )
+}
 
 private val PixelShapes = PixelShape().let { Shapes(it, it, it, it, it) }
 
@@ -273,6 +286,28 @@ object ThemeManager {
     )
     val dynamicColorEnabled: StateFlow<Boolean> = _dynamicColorEnabled.asStateFlow()
 
+    private val _font = MutableStateFlow(storedFont())
+    val font: StateFlow<AppFont> = _font.asStateFlow()
+
+    /** In percent. */
+    private val _textSize = MutableStateFlow(storedTextSize())
+    val textSize: StateFlow<Int> = _textSize.asStateFlow()
+
+    private fun storedFont() = MmkvManager.decodeSettingsString(AppConfig.PREF_FONT, "").let { name -> AppFont.entries.find { it.name == name } } ?: AppFont.PIXEL
+    private fun storedTextSize() = MmkvManager.decodeSettingsInt(AppConfig.PREF_TEXT_SIZE, 100).takeIf { it in TEXT_SIZES } ?: 100
+
+    val TEXT_SIZES get() = listOf(90, 100, 110, 125)
+
+    fun setFont(font: AppFont) {
+        MmkvManager.encodeSettings(AppConfig.PREF_FONT, font.name)
+        _font.value = font
+    }
+
+    fun setTextSize(percent: Int) {
+        MmkvManager.encodeSettings(AppConfig.PREF_TEXT_SIZE, percent)
+        _textSize.value = percent
+    }
+
     fun setThemeMode(mode: String) {
         MmkvManager.encodeSettings(AppConfig.PREF_UI_MODE_NIGHT, mode)
         _themeMode.value = mode
@@ -286,6 +321,8 @@ object ThemeManager {
     }
 
     fun refresh() {
+        _font.value = storedFont()
+        _textSize.value = storedTextSize()
         _themeMode.value =
             MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT, "0") ?: "0"
         _dynamicColorEnabled.value =
@@ -329,6 +366,9 @@ fun AppTheme(
     // Pages turn see-through over the picture; windows stay partly solid so that text is readable.
     val colorScheme = if (picture.file != null) baseScheme.copy(background = Color.Transparent) else baseScheme
     val panelAlpha = if (picture.file != null) 0.72f + 0.28f * picture.dim / 100f else 1f
+    val font by ThemeManager.font.collectAsState()
+    val textSize by ThemeManager.textSize.collectAsState()
+    val typography = remember(font, textSize) { appTypography(font, textSize) }
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -341,7 +381,9 @@ fun AppTheme(
         }
     }
 
+    val pictureLayer = rememberGraphicsLayer()
     CompositionLocalProvider(
+        LocalPictureLayer provides pictureLayer.takeIf { picture.file != null },
         LocalDarkTheme provides darkTheme,
         LocalPixelColors provides pixelColors,
         LocalPanelAlpha provides panelAlpha,
@@ -350,10 +392,10 @@ fun AppTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             shapes = PixelShapes,
-            typography = PixelTypography
+            typography = typography
         ) {
             Box(modifier = Modifier.fillMaxSize().touchSounds()) {
-                picture.file?.let { AppBackgroundImage(it, pixelColors.page, picture.dim / 100f) }
+                picture.file?.let { AppBackgroundImage(it, pixelColors.page, picture.dim / 100f, Modifier.fillMaxSize().keepIn(pictureLayer)) }
                 AppNotificationBridge()
                 content()
             }

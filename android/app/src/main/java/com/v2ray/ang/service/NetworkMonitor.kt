@@ -1,5 +1,6 @@
 package com.v2ray.ang.service
 
+import android.os.Build
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
@@ -95,7 +96,7 @@ class NetworkMonitor(
         override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
             if (network != upstream) return
             // The core treats "Private DNS" with a provider and without one differently.
-            val provider = linkProperties.privateDnsServerName.orEmpty()
+            val provider = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) linkProperties.privateDnsServerName.orEmpty() else ""
             val known = privateDns
             privateDns = provider
             if (known != null && known != provider) scheduleHandover("Private DNS setting on $network")

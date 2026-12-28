@@ -24,6 +24,10 @@ import kotlin.math.roundToInt
 
 /** Owns the TV presentation and destinations; import behavior is shared with the phone. */
 class TvMainActivity : MainActivity() {
+    /** The setup screens are made for touch. */
+    override val needsSetup get() = false
+    override val needsResources get() = false
+
     private val qrScanner = registerForActivityResult(TvQrScanContract()) { text ->
         if (text != null) mainViewModel.onAction(MainAction.ImportBatchConfig(text))
     }
